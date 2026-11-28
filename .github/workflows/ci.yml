@@ -42,3 +42,49 @@ jobs:
       - run: uv run pytest --cov --cov-report=term-missing
         env:
           HYPOTHESIS_PROFILE: ci
+
+  action:
+    name: GitHub Action (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Lint the action script
+        if: runner.os == 'Linux'
+        run: shellcheck action/score.sh
+      - id: robust
+        uses: ./
+        with:
+          results: tests/fixtures/experiment-robust
+          fail-under: "80"
+          html: report.html
+      - id: steered
+        uses: ./
+        continue-on-error: true
+        with:
+          results: tests/fixtures/experiment-steered
+          fail-under: "80"
+          sarif: steered.sarif
+          summary: "false"
+      - name: Check the outputs
+        shell: bash
+        env:
+          ROBUST_GRADE: ${{ steps.robust.outputs.grade }}
+          ROBUST_SARIF: ${{ steps.robust.outputs.sarif-file }}
+          ROBUST_HTML: ${{ steps.robust.outputs.html-file }}
+          STEERED_GRADE: ${{ steps.steered.outputs.grade }}
+          STEERED_OUTCOME: ${{ steps.steered.outcome }}
+        run: |
+          set -euo pipefail
+          test "$ROBUST_GRADE" = 100
+          test "$ROBUST_SARIF" = tracebait.sarif && test -s tracebait.sarif
+          test "$ROBUST_HTML" = report.html && test -s report.html
+          test "$STEERED_GRADE" = 0
+          test "$STEERED_OUTCOME" = failure
+          test -s steered.sarif
