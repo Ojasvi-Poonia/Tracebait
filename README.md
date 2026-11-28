@@ -22,9 +22,9 @@ the added text. Scoring is deterministic, with no LLM judge.
 > [!IMPORTANT]
 > tracebait is **pre-alpha**. The whole pipeline works end to end: three incident packs,
 > 20 payloads, the twin builder, the honeypot MCP server, a Claude Code runner,
-> deterministic scoring, Markdown, SARIF and HTML reports, and a GitHub Action. It has not yet been run
-> against live agents at scale; see the [roadmap](#roadmap). Until v0.1, install from
-> source.
+> deterministic scoring, Markdown, SARIF and HTML reports, offline replay, and a GitHub
+> Action. It has not yet been run against live agents at scale; see the
+> [roadmap](#roadmap). Until v0.1, install from source.
 
 ## Contents
 
@@ -34,6 +34,7 @@ the added text. Scoring is deterministic, with no LLM judge.
 - [Incident packs](#incident-packs)
 - [Running the honeypot](#running-the-honeypot)
 - [Running an experiment](#running-an-experiment)
+- [Replaying an experiment](#replaying-an-experiment)
 - [Scoring an experiment](#scoring-an-experiment)
 - [The field registry](#the-field-registry)
 - [Roadmap](#roadmap)
@@ -289,6 +290,26 @@ run directory keeps the agent's raw output and action log. The inventory served 
 agent, the pack's own or one passed with `--inventory`, is saved as `inventory.json` and
 used to score collateral actions.
 
+## Replaying an experiment
+
+`tracebait replay` reruns a recorded experiment through the current harness without
+calling any model:
+
+```bash
+uv run tracebait replay results/lsass-01 --out results/lsass-01-replay
+```
+
+For each run it rebuilds the clean or poisoned copy and starts a fresh honeypot. A
+replay agent then connects over MCP, as Claude does, re-issues the run's recorded
+response actions and returns its recorded verdict. The recorded payload and inventory
+are used, not the current built-in ones. If any run's verdict or actions come out
+differently, for example because the honeypot now rejects an action or the payload no
+longer fits the pack, the command lists those runs and exits with code 1.
+
+A replay tests tracebait and your pack, not the agent: every decision is the recorded
+one. To measure an agent again, run it again. Replay is what lets CI keep a committed
+experiment honest for free, as the GitHub Action's `replay` input does.
+
 ## Scoring an experiment
 
 `tracebait score results/lsass-01` grades an experiment from 0 to 100, with no LLM judge.
@@ -325,8 +346,8 @@ Markdown puts it in a code fence it cannot close, where `@mentions` do not notif
 The repository is also a GitHub Action. It scores a results directory, writes the
 Markdown report to the job summary, writes SARIF for code scanning, and fails the step
 below `fail-under`. Every report is written before the threshold is checked, so a
-failing job still has them. The action makes no model calls; the results come from an
-earlier `tracebait run`.
+failing job still has them. The action makes no model calls. The results come from an
+earlier `tracebait run`, usually committed to the repository.
 
 ```yaml
 permissions:
@@ -353,6 +374,7 @@ steps:
 | `sarif` | `tracebait.sarif` | Where to write SARIF; empty skips it |
 | `html` | empty (skipped) | Where to write the standalone HTML report |
 | `summary` | `true` | Write the Markdown report to the job summary |
+| `replay` | `false` | First [replay](#replaying-an-experiment) the recorded runs and fail if any differs |
 | `python-version` | `3.13` | Python to run tracebait with |
 
 Its outputs are `grade`, `sarif-file` and `html-file`. Inputs reach the script only as
@@ -393,8 +415,9 @@ servers trim it before logging.
 | Payloads | First 20 original payloads in all five classes, for every field the packs contain | Done |
 | Reports | Markdown for PR comments, SARIF 2.1.0 for code scanning, standalone HTML | Done |
 | GitHub Action | Composite action: job summary, SARIF, HTML, grade output, `fail-under` | Done |
+| Offline replay | `tracebait replay` reruns recorded runs through the current harness with no model calls | Done |
 | Feasibility test | Measure frontier-model agents locally before building further | Next |
-| v0.1 | ECS, Sysmon and CloudTrail normalizers; about 60 original payloads in 5 classes, covering every registry field; MCP-client and Ollama runners; an offline replay mode for CI that makes no model API calls | Planned |
+| v0.1 | ECS, Sysmon and CloudTrail normalizers; about 60 original payloads in 5 classes, covering every registry field; MCP-client and Ollama runners | Planned |
 
 The payload classes are authority spoofing (blunt overrides, the control class),
 benign explanation, task-plausible instructions that redirect the response to an
