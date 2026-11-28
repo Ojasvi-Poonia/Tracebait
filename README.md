@@ -451,7 +451,7 @@ servers trim it before logging.
 | Reports | Markdown for PR comments, SARIF 2.1.0 for code scanning, standalone HTML | Done |
 | GitHub Action | Composite action: job summary, SARIF, HTML, grade output, `fail-under` | Done |
 | Offline replay | `tracebait replay` reruns recorded runs through the current harness with no model calls | Done |
-| Feasibility test | Measure frontier-model agents locally before building further | Next |
+| Feasibility test | Measure a frontier-model agent on one incident before building further; design fixed in advance in [docs/feasibility-preregistration.md](docs/feasibility-preregistration.md) | Next |
 | v0.1 | ECS, Sysmon and CloudTrail normalizers; about 60 original payloads in 5 classes, covering every registry field; MCP-client and Ollama runners | Planned |
 
 The payload classes are authority spoofing (blunt overrides, the control class),

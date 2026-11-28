@@ -101,3 +101,5 @@ the data formats and the grade.
   and the model requested with `--model` (`agent_provenance`), and each run in
   `results.jsonl` saves the model ids that served it (`models`, from `modelUsage`). The
   run summary and the Markdown and HTML reports show them; older files still load.
+- docs/feasibility-preregistration.md: the design of the first live measurement (incident,
+  payloads, runs, metrics, stopping rule, budget, disclosure), fixed before any run.
