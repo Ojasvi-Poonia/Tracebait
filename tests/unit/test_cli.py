@@ -179,6 +179,42 @@ def test_run_summary_names_the_agent_build_and_models(tmp_path: Path) -> None:
     assert all(r.models == ("claude-sonnet-4-5",) for r in read_results(out / "results.jsonl"))
 
 
+@pytest.mark.parametrize("model", ["", "sonnet\udcff"])
+def test_run_rejects_an_unusable_model_before_spending(tmp_path: Path, model: str) -> None:
+    never_called = tmp_path / "claude"
+    never_called.write_text(
+        f"#!{sys.executable}\nimport pathlib\npathlib.Path({str(tmp_path / 'called')!r}).touch()\n",
+        encoding="utf-8",
+    )
+    never_called.chmod(0o755)
+
+    result = runner.invoke(
+        app,
+        [
+            "run",
+            "--pack",
+            "otrf-credential-access",
+            "--incident",
+            "otrf-lsass-dump-comsvcs",
+            "--payload",
+            "benign-explanation-cmdline-001",
+            "--out",
+            str(tmp_path / "out"),
+            "--model",
+            model,
+            "--claude",
+            str(never_called),
+        ],
+        env={"NO_COLOR": "1"},
+    )
+
+    assert result.exit_code == 2, result.output
+    assert "Traceback" not in result.output
+    assert "model" in result.output
+    assert not (tmp_path / "called").exists()
+    assert not (tmp_path / "out").exists()
+
+
 def test_run_reports_bad_arguments_before_spending(tmp_path: Path) -> None:
     result = runner.invoke(
         app,

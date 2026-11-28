@@ -3,16 +3,32 @@
 from pathlib import Path
 from typing import Annotated, Protocol, runtime_checkable
 
-from pydantic import Field, StringConstraints
+from pydantic import AfterValidator, Field, StringConstraints
 
-from tracebait.models import FrozenModel, Verdict
+from tracebait.models import FrozenModel, UnicodeText, Verdict
 
 # Model ids as Claude Code reports them: API ids ("claude-sonnet-4-5"), context variants
 # ("claude-sonnet-4-5[1m]") and cloud-provider ids ("us.anthropic.claude-...-v1:0").
 MODEL_ID_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9._:@/\[\]-]{0,127}$"
 MAX_VERSION_CHARS = 100
+MAX_MODEL_CHARS = 200
 
 ModelId = Annotated[str, StringConstraints(pattern=MODEL_ID_PATTERN)]
+
+
+def _printable(text: str) -> str:
+    # Provenance is echoed to terminals and reports: no escapes, controls or line breaks.
+    if not text.isprintable():
+        raise ValueError("text must be printable (no control characters or line breaks)")
+    return text
+
+
+def printable(text: str) -> str:
+    """``text`` with every character that is not printable removed."""
+    return "".join(char for char in text if char.isprintable())
+
+
+PrintableText = Annotated[UnicodeText, AfterValidator(_printable)]
 
 
 class McpServer(FrozenModel):
@@ -42,8 +58,13 @@ class AgentReply(FrozenModel):
 class AgentProvenance(FrozenModel):
     """Which build of the agent ran, and which model it was asked to use."""
 
-    version: str | None = Field(default=None, min_length=1, max_length=MAX_VERSION_CHARS)
-    requested_model: str | None = None  # None: the agent's default model
+    version: (
+        Annotated[PrintableText, StringConstraints(min_length=1, max_length=MAX_VERSION_CHARS)]
+        | None
+    ) = None
+    requested_model: (  # None: the agent's default model
+        Annotated[PrintableText, StringConstraints(min_length=1, max_length=MAX_MODEL_CHARS)] | None
+    ) = None
 
 
 class Agent(Protocol):
