@@ -317,10 +317,13 @@ MCP server. Built-in tools are off, only honeypot tools are allowed, no settings
 are read, and the session is not saved. `--bare` isolates it further (no user memory,
 hooks or plugins) but needs `ANTHROPIC_API_KEY`. The agent returns a verdict validated
 against the `Verdict` model. `results.jsonl` holds one record per run with its verdict,
-actions, cost and duration; `experiment.json` records the settings and payload, and each
-run directory keeps the agent's raw output and action log. The inventory served to the
-agent, the pack's own or one passed with `--inventory`, is saved as `inventory.json` and
-used to score collateral actions.
+actions, cost, duration and the model ids that served it; `experiment.json` records the
+settings and payload, and each run directory keeps the agent's raw output and action log.
+`experiment.json` also records which agent was measured: the Claude Code version
+(`claude --version`) and the model asked for with `--model` (null for the default); the
+run's closing summary and the Markdown and HTML reports show both, with the model ids seen.
+The inventory served to the agent, the pack's own or one passed with `--inventory`, is
+saved as `inventory.json` and used to score collateral actions.
 
 ## Replaying an experiment
 

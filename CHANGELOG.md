@@ -97,3 +97,7 @@ the data formats and the grade.
 - README related work credits the prior log-injection research (SpiderLabs, LogJack, Poisoning
   the Watchtower, arXiv 2607.14493, the DEF CON 34 AI Village poster, uber/ADR) and compares
   tracebait with LogJack, AgentDojo, garak, promptfoo and PyRIT from their own docs.
+- Experiments record what was measured: `experiment.json` saves the Claude Code version
+  and the model requested with `--model` (`agent_provenance`), and each run in
+  `results.jsonl` saves the model ids that served it (`models`, from `modelUsage`). The
+  run summary and the Markdown and HTML reports show them; older files still load.
