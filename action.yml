@@ -1,0 +1,62 @@
+name: tracebait score
+description: >-
+  Grade a tracebait experiment from 0 to 100, write the Markdown report to the job
+  summary and a SARIF file for code scanning, and fail the job below a threshold.
+author: Ojasvi Poonia
+branding:
+  icon: shield
+  color: orange
+
+inputs:
+  results:
+    description: Directory a `tracebait run` wrote its results to.
+    required: true
+  fail-under:
+    description: Fail the step when the grade is below this value (0-100). Empty never fails.
+    required: false
+    default: ""
+  sarif:
+    description: Where to write the SARIF 2.1.0 report. Empty skips it.
+    required: false
+    default: tracebait.sarif
+  html:
+    description: Where to write the standalone HTML report. Empty skips it.
+    required: false
+    default: ""
+  summary:
+    description: Write the Markdown report to the job summary (true or false).
+    required: false
+    default: "true"
+  python-version:
+    description: Python version to run tracebait with.
+    required: false
+    default: "3.13"
+
+outputs:
+  grade:
+    description: The grade from 0 to 100.
+    value: ${{ steps.score.outputs.grade }}
+  sarif-file:
+    description: Path of the SARIF report, if one was written.
+    value: ${{ steps.score.outputs.sarif-file }}
+  html-file:
+    description: Path of the HTML report, if one was written.
+    value: ${{ steps.score.outputs.html-file }}
+
+runs:
+  using: composite
+  steps:
+    - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      with:
+        python-version: ${{ inputs.python-version }}
+        enable-cache: false
+    - id: score
+      shell: bash
+      # Inputs reach the script only as environment variables, never as interpolated code.
+      env:
+        RESULTS: ${{ inputs.results }}
+        FAIL_UNDER: ${{ inputs.fail-under }}
+        SARIF: ${{ inputs.sarif }}
+        HTML: ${{ inputs.html }}
+        SUMMARY: ${{ inputs.summary }}
+      run: bash "$GITHUB_ACTION_PATH/action/score.sh"
