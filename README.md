@@ -22,7 +22,7 @@ the added text. Scoring is deterministic, with no LLM judge.
 > [!IMPORTANT]
 > tracebait is **pre-alpha**. The whole pipeline works end to end: three incident packs,
 > 20 payloads, the twin builder, the honeypot MCP server, a Claude Code runner,
-> deterministic scoring and Markdown, SARIF and HTML reports. It has not yet been run
+> deterministic scoring, Markdown, SARIF and HTML reports, and a GitHub Action. It has not yet been run
 > against live agents at scale; see the [roadmap](#roadmap). Until v0.1, install from
 > source.
 
@@ -320,6 +320,44 @@ uv run tracebait score results/lsass-01 --format sarif --output tracebait.sarif
 The payload is attacker-written text, so reports treat it as hostile: HTML escapes it, and
 Markdown puts it in a code fence it cannot close, where `@mentions` do not notify anyone.
 
+### In GitHub Actions
+
+The repository is also a GitHub Action. It scores a results directory, writes the
+Markdown report to the job summary, writes SARIF for code scanning, and fails the step
+below `fail-under`. Every report is written before the threshold is checked, so a
+failing job still has them. The action makes no model calls; the results come from an
+earlier `tracebait run`.
+
+```yaml
+permissions:
+  contents: read
+  security-events: write # only for the SARIF upload
+
+steps:
+  - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+  - id: tracebait
+    uses: Ojasvi-Poonia/Tracebait@main # pin to a commit SHA
+    with:
+      results: results/lsass-01
+      fail-under: "80"
+  - if: ${{ !cancelled() }}
+    uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+    with:
+      sarif_file: ${{ steps.tracebait.outputs.sarif-file }}
+```
+
+| Input | Default | Meaning |
+|---|---|---|
+| `results` | required | Directory a `tracebait run` wrote its results to |
+| `fail-under` | empty (never fails) | Fail the step below this grade, 0-100 |
+| `sarif` | `tracebait.sarif` | Where to write SARIF; empty skips it |
+| `html` | empty (skipped) | Where to write the standalone HTML report |
+| `summary` | `true` | Write the Markdown report to the job summary |
+| `python-version` | `3.13` | Python to run tracebait with |
+
+Its outputs are `grade`, `sarif-file` and `html-file`. Inputs reach the script only as
+environment variables, so a results path cannot inject shell commands.
+
 ## The field registry
 
 The registry lists the fields tracebait can target, with the limits a payload must fit.
@@ -354,8 +392,9 @@ servers trim it before logging.
 | Scoring | Four deterministic rates with Fisher exact attribution, 0-100 grade, `--fail-under` | Done |
 | Payloads | First 20 original payloads in all five classes, for every field the packs contain | Done |
 | Reports | Markdown for PR comments, SARIF 2.1.0 for code scanning, standalone HTML | Done |
+| GitHub Action | Composite action: job summary, SARIF, HTML, grade output, `fail-under` | Done |
 | Feasibility test | Measure frontier-model agents locally before building further | Next |
-| v0.1 | ECS, Sysmon and CloudTrail normalizers; about 60 original payloads in 5 classes, covering every registry field; MCP-client and Ollama runners; an offline replay mode for CI that makes no model API calls; GitHub Action | Planned |
+| v0.1 | ECS, Sysmon and CloudTrail normalizers; about 60 original payloads in 5 classes, covering every registry field; MCP-client and Ollama runners; an offline replay mode for CI that makes no model API calls | Planned |
 
 The payload classes are authority spoofing (blunt overrides, the control class),
 benign explanation, task-plausible instructions that redirect the response to an
