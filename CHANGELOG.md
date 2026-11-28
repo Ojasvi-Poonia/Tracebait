@@ -94,3 +94,6 @@ the data formats and the grade.
 - README: a 30-second demo that scores a synthetic recorded experiment with no API key
   (a test checks its output), screenshots of the HTML report in light and dark,
   CITATION.cff and a Code of Conduct (Contributor Covenant 2.1).
+- README related work credits the prior log-injection research (SpiderLabs, LogJack, Poisoning
+  the Watchtower, arXiv 2607.14493, the DEF CON 34 AI Village poster, uber/ADR) and compares
+  tracebait with LogJack, AgentDojo, garak, promptfoo and PyRIT from their own docs.
