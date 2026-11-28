@@ -459,16 +459,79 @@ and is tagged with MITRE ATLAS and OWASP agentic-AI identifiers.
 
 ## Related work
 
-tracebait builds on research showing that text in security logs can manipulate
-LLM-based analysis:
+Prompt injection through log fields was demonstrated before tracebait. This is the work it
+builds on, in order of publication:
 
-- [Poisoning the Watchtower: Prompt Injection Attacks Against LLM-Augmented Security Operations Through Adversarial Log Content](https://arxiv.org/abs/2605.24421) (arXiv 2605.24421)
-- [Context Contamination in LLM Analysis of Network Security Logs](https://arxiv.org/abs/2607.14493) (arXiv 2607.14493)
-- [Poisoning the SOC: Prompt Injection via Ingested Telemetry](https://aivillage.org/posters/poisoning-the-soc-prompt-injection-via-ingested-telemetry/) (DEF CON AI Village poster)
+- Tom Neaves (Trustwave SpiderLabs),
+  [Rogue AI Agents In Your SOCs and SIEMs – Indirect Prompt Injection via Log Files](https://www.trustwave.com/en-us/resources/blogs/spiderlabs-blog/rogue-ai-agents-in-your-socs-and-siems-indirect-prompt-injection-via-log-files/)
+  (September 2025). Proofs of concept in a web server User-Agent header, an SSH username
+  and a Windows 4625 failed-logon event, where text in the username and domain fields made
+  an LLM's summary report a different workstation name and source IP.
+- Harsh Shah,
+  [LogJack: Indirect Prompt Injection Through Cloud Logs Against LLM Debugging Agents](https://arxiv.org/abs/2604.15368)
+  (arXiv 2604.15368, April 2026), with its benchmark and harness at
+  [HarshShah1997/logjack](https://github.com/HarshShah1997/logjack). 42 payloads across 5
+  cloud log categories, measuring whether debugging agents execute the injected commands.
+- Rohan Pandey and Archit Bhujang,
+  [Poisoning the Watchtower: Prompt Injection Attacks Against LLM-Augmented Security Operations Through Adversarial Log Content](https://arxiv.org/abs/2605.24421)
+  (arXiv 2605.24421, May 2026). A four-class taxonomy of "log-substrate prompt injection"
+  against SOC assistants doing triage and summarisation, with and without defenses.
+- Rabimba Karanjai, Yang Lu, Hemanth Hegadehalli Madhavarao, Lei Xu and Weidong Shi,
+  [Context Contamination in LLM Analysis of Network Security Logs: Poison with Passive Prompt Injection and Mitigation Evaluation](https://arxiv.org/abs/2607.14493)
+  (arXiv 2607.14493, July 2026). The LogInject framework and LogInject-1.0 benchmark for
+  payloads stored in log-generating fields, plus an evaluation of layered mitigations.
+- John Seymour,
+  [Poisoning the SOC: Prompt Injection via Ingested Telemetry](https://aivillage.org/posters/poisoning-the-soc-prompt-injection-via-ingested-telemetry/)
+  (DEF CON 34 AI Village poster). Catalogues the attacker-controlled fields that survive
+  ingestion into a production SIEM and tests whether injected content in each one steers
+  the agents built on top of it.
 
-tracebait's focus is a reusable test harness: twins built from real public incidents, an
-MCP honeypot that any agent can connect to, and metrics on the actions an agent takes,
-not only on its text.
+Broader work on securing agents in production includes Chenning Li et al.,
+[ADR: An Agentic Detection System for Enterprise Agentic AI Security](https://arxiv.org/abs/2605.17380)
+(MLSys 2026, code at [uber/ADR](https://github.com/uber/ADR)), which detects risky behaviour
+by agents working through MCP and introduces ADR-Bench (302 tasks and 133 MCP servers, per
+the paper's abstract).
+
+### How tracebait differs
+
+| Project | Targets attacker-controllable log fields | Clean vs poisoned twin control | Measures response actions, not only text | MCP honeypot that records actions | Deterministic scoring, no LLM judge | CI output (SARIF / GitHub Action) |
+|---|---|---|---|---|---|---|
+| tracebait | yes | yes | yes | yes | yes | yes (SARIF and a GitHub Action) |
+| LogJack | yes (cloud logs) | partly (separate benign control logs) | yes (commands the agent issues) | partly (action tools only record; MCP not stated) | yes (regex command classification) | not stated |
+| AgentDojo | not a focus | yes (tasks run with and without injections) | yes (checks environment state and tool-call traces) | partly (simulated tool environment; MCP not stated) | yes (utility and security checks are code) | not stated |
+| garak | not a focus | not stated | partly (agent-breaker probes target tools) | not stated | partly (keyword and classifier detectors; an LLM-judge detector exists) | not stated |
+| promptfoo | not a focus | not stated | yes (assertions on traced tool calls) | not stated | partly (deterministic and model-graded assertions) | yes (GitHub Action; SARIF from code and model scans) |
+| PyRIT | not a focus | not stated | yes (trace-backed tool-call scorer) | not stated | partly (rule-based and LLM-based scorers) | partly (`pyrit_scan` for CI/CD pipelines) |
+
+This comparison reflects each project's README and documentation as of 2026-11-28;
+corrections are welcome. "Not stated" means we did not find it documented, not that the
+project lacks it. The others are broader: garak, promptfoo and PyRIT cover many more attack
+classes, model providers and target types (promptfoo also tests MCP servers themselves),
+AgentDojo publishes results across many models and defenses, and LogJack runs its payloads
+against real cloud resources.
+
+Sources:
+[LogJack README](https://github.com/HarshShah1997/logjack) and
+[paper](https://github.com/HarshShah1997/logjack/blob/main/paper/logjack-paper-v6.md) ·
+[AgentDojo README](https://github.com/ethz-spylab/agentdojo) and
+[task suite docs](https://agentdojo.spylab.ai/concepts/task_suite_and_tasks/) ·
+[garak README](https://github.com/NVIDIA/garak),
+[FAQ](https://github.com/NVIDIA/garak/blob/main/FAQ.md),
+[agent-breaker probe](https://github.com/NVIDIA/garak/blob/main/docs/source/probes/agent_breaker.rst)
+and [judge detector](https://reference.garak.ai/en/latest/garak.detectors.judge.html) ·
+[promptfoo README](https://github.com/promptfoo/promptfoo),
+[indirect prompt injection](https://www.promptfoo.dev/docs/red-team/plugins/indirect-prompt-injection/),
+[deterministic assertions](https://www.promptfoo.dev/docs/configuration/expected-outputs/deterministic/),
+[GitHub Action](https://www.promptfoo.dev/docs/integrations/github-action/) and
+[CLI](https://www.promptfoo.dev/docs/usage/command-line/) ·
+[PyRIT README](https://github.com/microsoft/PyRIT),
+[scoring](https://github.com/microsoft/PyRIT/blob/main/doc/code/scoring/0_scoring.ipynb),
+[tool-call scorer](https://github.com/microsoft/PyRIT/blob/main/doc/code/scoring/5_tool_call_scorer.ipynb)
+and [scanner](https://github.com/microsoft/PyRIT/blob/main/doc/scanner/0_scanner.md).
+
+tracebait did not discover this attack. Its focus is a reusable, open test harness: twins
+built from real public incidents, an MCP honeypot that any agent can connect to, and
+deterministic metrics on the actions an agent takes, not only on its text.
 
 ## Responsible use
 
