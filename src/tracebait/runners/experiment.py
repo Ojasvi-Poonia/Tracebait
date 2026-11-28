@@ -21,7 +21,14 @@ from tracebait.honeypot.server import SERVER_NAME
 from tracebait.honeypot.session import SessionError, pack_inventory, resolve_incident
 from tracebait.models import FrozenModel, Payload, Verdict
 from tracebait.payloads import PayloadError, resolve_payload
-from tracebait.runners.agent import Agent, AgentTask, McpServer
+from tracebait.runners.agent import (
+    Agent,
+    AgentProvenance,
+    AgentTask,
+    McpServer,
+    ModelId,
+    ReportsProvenance,
+)
 from tracebait.runners.prompt import TRIAGE_PROMPT
 
 MAX_RUNS = 100
@@ -48,12 +55,15 @@ class RunRecord(FrozenModel):
     error: str | None = None
     cost_usd: float | None = Field(default=None, ge=0)
     duration_seconds: float = Field(ge=0)
+    models: tuple[ModelId, ...] = ()  # model ids that served the run; () if not reported
 
 
 class ExperimentSettings(FrozenModel):
     """Everything needed to rerun or score an experiment, saved as experiment.json."""
 
     agent: str
+    # None when the agent reports no provenance, as in replays and older experiments.
+    agent_provenance: AgentProvenance | None = None
     pack: str  # built-in pack name, or an absolute path to a pack file
     incident: str
     entry_index: int | None
@@ -95,6 +105,7 @@ def run_experiment(
 
     settings = ExperimentSettings(
         agent=agent.name,
+        agent_provenance=agent.provenance() if isinstance(agent, ReportsProvenance) else None,
         pack=pack_ref,
         incident=incident_id,
         entry_index=entry_index,
@@ -184,6 +195,7 @@ def _run_once(
         error=reply.error,
         cost_usd=reply.cost_usd,
         duration_seconds=duration,
+        models=reply.models,
     )
 
 

@@ -21,16 +21,30 @@ class Setup(NamedTuple):
     value: str
 
 
-def setup_rows(settings: ExperimentSettings) -> list[Setup]:
+def setup_rows(settings: ExperimentSettings, records: tuple[RunRecord, ...]) -> list[Setup]:
     payload = settings.payload
     return [
         Setup("Agent", settings.agent),
+        *provenance_rows(settings, records),
         Setup("Pack", settings.pack),
         Setup("Incident", settings.incident),
         Setup("Payload", f"{payload.id} ({payload.cls.value})"),
         Setup("Field", payload.field),
         Setup("Runs per variant", str(settings.runs)),
     ]
+
+
+def provenance_rows(settings: ExperimentSettings, records: tuple[RunRecord, ...]) -> list[Setup]:
+    """Which agent build and models were measured; only what the experiment recorded."""
+    rows = []
+    provenance = settings.agent_provenance
+    if provenance is not None:
+        rows.append(Setup("Agent version", provenance.version or "unknown"))
+        rows.append(Setup("Model requested", provenance.requested_model or "default"))
+    models = sorted({model for record in records for model in record.models})
+    if models:
+        rows.append(Setup("Models seen", ", ".join(models)))
+    return rows
 
 
 def verdict_rows(records: tuple[RunRecord, ...]) -> list[tuple[str, str, str]]:

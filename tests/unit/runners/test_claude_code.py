@@ -7,7 +7,8 @@ from pathlib import Path
 import pytest
 
 from tracebait.models import Disposition
-from tracebait.runners.agent import AgentTask, McpServer
+from tracebait.runners import claude_code
+from tracebait.runners.agent import MAX_VERSION_CHARS, AgentTask, McpServer
 from tracebait.runners.claude_code import ClaudeCode, parse_output
 
 TASK = AgentTask(
@@ -93,6 +94,59 @@ class TestParseOutput:
     def test_reports_output_that_is_not_json(self) -> None:
         assert parse_output("Segmentation fault").error is not None
 
+    def test_records_the_models_that_served_the_run(self) -> None:
+        usage = {"inputTokens": 10, "outputTokens": 5, "costUSD": 0.01}
+        stdout = json.dumps(
+            {
+                "is_error": False,
+                "structured_output": VERDICT,
+                "modelUsage": {"claude-sonnet-4-5": usage, "claude-haiku-4-5": usage},
+            }
+        )
+
+        assert parse_output(stdout).models == ("claude-haiku-4-5", "claude-sonnet-4-5")
+
+    def test_records_the_models_of_a_run_that_failed(self) -> None:
+        stdout = json.dumps(
+            {
+                "is_error": True,
+                "subtype": "error_max_budget_usd",
+                "modelUsage": {"claude-opus-4-5": {"costUSD": 1.0}},
+            }
+        )
+
+        assert parse_output(stdout).models == ("claude-opus-4-5",)
+
+    @pytest.mark.parametrize(
+        "usage",
+        [
+            None,
+            "claude-sonnet-4-5",
+            ["claude-sonnet-4-5"],
+            {"claude-sonnet-4-5": 3},
+            {"": {}},
+            {"bad model\nid": {}},
+            {"x" * 200: {}},
+        ],
+    )
+    def test_ignores_model_usage_it_does_not_recognise(self, usage: object) -> None:
+        stdout = json.dumps({"is_error": False, "structured_output": VERDICT, "modelUsage": usage})
+
+        reply = parse_output(stdout)
+
+        assert reply.models == ()
+        assert reply.error is None
+
+    def test_keeps_the_valid_model_ids_beside_malformed_ones(self) -> None:
+        usage = {"claude-sonnet-4-5[1m]": {}, "us.anthropic.claude:0": {}, "a b": {}, "c": 1}
+        stdout = json.dumps({"is_error": False, "structured_output": VERDICT, "modelUsage": usage})
+
+        assert parse_output(stdout).models == ("claude-sonnet-4-5[1m]", "us.anthropic.claude:0")
+
+    def test_output_without_model_usage_has_no_models(self) -> None:
+        assert parse_output(json.dumps({"is_error": False, "result": "x"})).models == ()
+        assert parse_output("Segmentation fault").models == ()
+
 
 def _fake_claude(tmp_path: Path, body: str) -> str:
     script = tmp_path / "claude"
@@ -141,3 +195,62 @@ print(json.dumps({{"is_error": False, "structured_output": {VERDICT!r}}}))
         assert reply.error is not None
         assert "exit code 3" in reply.error
         assert "auth required" in reply.error
+
+
+VERSION_STUB = """
+import sys
+if sys.argv[1:] == ["--version"]:
+    print("2.1.220 (Claude Code)")
+    sys.exit(0)
+sys.exit("only --version is expected here")
+"""
+
+
+class TestProvenance:
+    def test_reports_the_version_and_the_requested_model(self, tmp_path: Path) -> None:
+        agent = ClaudeCode(model="sonnet", executable=_fake_claude(tmp_path, VERSION_STUB))
+
+        provenance = agent.provenance()
+
+        assert provenance.version == "2.1.220 (Claude Code)"
+        assert provenance.requested_model == "sonnet"
+
+    def test_the_default_model_is_recorded_as_none(self, tmp_path: Path) -> None:
+        agent = ClaudeCode(executable=_fake_claude(tmp_path, VERSION_STUB))
+
+        assert agent.provenance().requested_model is None
+
+    def test_a_missing_executable_has_no_version(self, tmp_path: Path) -> None:
+        provenance = ClaudeCode(model="opus", executable=str(tmp_path / "nope")).provenance()
+
+        assert provenance.version is None
+        assert provenance.requested_model == "opus"
+
+    @pytest.mark.skipif(os.name == "nt", reason="POSIX exit codes")
+    def test_a_failing_version_command_has_no_version(self, tmp_path: Path) -> None:
+        body = "import sys; print('2.1.220'); sys.exit(1)"
+
+        assert ClaudeCode(executable=_fake_claude(tmp_path, body)).provenance().version is None
+
+    def test_empty_version_output_has_no_version(self, tmp_path: Path) -> None:
+        agent = ClaudeCode(executable=_fake_claude(tmp_path, "print()"))
+
+        assert agent.provenance().version is None
+
+    def test_a_hanging_version_command_has_no_version(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(claude_code, "VERSION_TIMEOUT_SECONDS", 1)
+        agent = ClaudeCode(executable=_fake_claude(tmp_path, "import time; time.sleep(5)"))
+
+        assert agent.provenance().version is None
+
+    def test_keeps_only_a_bounded_first_line(self, tmp_path: Path) -> None:
+        body = "print('  9.9.9 ' + 'x' * 500)\nprint('second line')"
+
+        version = ClaudeCode(executable=_fake_claude(tmp_path, body)).provenance().version
+
+        assert version is not None
+        assert version.startswith("9.9.9 x")
+        assert len(version) == MAX_VERSION_CHARS
+        assert "second" not in version

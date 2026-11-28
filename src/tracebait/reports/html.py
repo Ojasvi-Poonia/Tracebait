@@ -47,7 +47,7 @@ def render(settings: ExperimentSettings, records: tuple[RunRecord, ...], result:
     note = f'<p class="note">{escape(UNDERPOWERED_NOTE)}</p>' if result.underpowered else ""
     setup = "".join(
         f"<tr><th>{escape(row.label)}</th><td>{escape(row.value)}</td></tr>"
-        for row in setup_rows(settings)
+        for row in setup_rows(settings, records)
     )
     verdicts = "".join(
         f"<tr><td>{escape(v)}</td><td>{escape(d)}</td><td>{escape(e)}</td></tr>"

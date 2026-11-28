@@ -15,6 +15,7 @@ from tracebait.honeypot.session import SessionError, pack_inventory, resolve_inc
 from tracebait.packs import builtin_packs, load_builtin_pack
 from tracebait.payloads import PayloadError, load_payloads, resolve_payload
 from tracebait.reports import Format, render
+from tracebait.reports.common import provenance_rows
 from tracebait.runners.claude_code import ClaudeCode
 from tracebait.runners.experiment import (
     SETTINGS_FILE,
@@ -129,11 +130,14 @@ def run(
             inventory_path=inventory,
             timeout_seconds=timeout,
         )
+        settings = load_experiment(out)[0]
     except ExperimentError as exc:
         raise typer.BadParameter(str(exc)) from exc
     summary = tally(records)
     for variant, counts in summary.items():
         typer.echo(_describe(variant.value, counts))
+    for row in provenance_rows(settings, records):
+        typer.echo(f"{row.label.lower()}: {row.value}")
     costs = [c.cost_usd for c in summary.values() if c.cost_usd is not None]
     typer.echo(f"total cost: ${sum(costs):.2f}" if costs else "total cost: not reported")
     typer.echo(f"results: {out / 'results.jsonl'}; score them with: tracebait score {out}")

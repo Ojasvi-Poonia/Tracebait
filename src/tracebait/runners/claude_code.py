@@ -10,16 +10,26 @@ skips keychain reads too, so it needs ANTHROPIC_API_KEY; it is therefore opt-in.
 """
 
 import json
+import re
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from tracebait.runners.agent import AgentReply, AgentTask, McpServer
+from tracebait.runners.agent import (
+    MAX_VERSION_CHARS,
+    MODEL_ID_PATTERN,
+    AgentProvenance,
+    AgentReply,
+    AgentTask,
+    McpServer,
+)
 from tracebait.runners.verdict import VERDICT_SCHEMA, VerdictError, parse_verdict, verdict_from_text
 
 MCP_CONFIG_NAME = "mcp.json"
 STDERR_EXCERPT_CHARS = 500
+VERSION_TIMEOUT_SECONDS = 30
+_MODEL_ID = re.compile(MODEL_ID_PATTERN)
 
 
 @dataclass(frozen=True)
@@ -65,6 +75,28 @@ class ClaudeCode:
             command.append("--bare")
         return command
 
+    def provenance(self) -> AgentProvenance:
+        """The installed Claude Code's ``--version`` line and the ``--model`` asked for."""
+        return AgentProvenance(version=self._version(), requested_model=self.model)
+
+    def _version(self) -> str | None:
+        # `claude --version` is local and free; any failure just means "unknown".
+        try:
+            proc = subprocess.run(  # noqa: S603 - fixed argv, no shell
+                [self.executable, "--version"],
+                capture_output=True,
+                text=True,
+                timeout=VERSION_TIMEOUT_SECONDS,
+                check=False,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            return None
+        if proc.returncode != 0:
+            return None
+        lines = proc.stdout.strip().splitlines()
+        first = lines[0].strip()[:MAX_VERSION_CHARS] if lines else ""
+        return first or None
+
     def run(self, task: AgentTask, workdir: Path) -> AgentReply:
         # The config lives beside workdir, so Claude starts in an empty directory.
         workdir.mkdir(parents=True, exist_ok=True)
@@ -99,10 +131,10 @@ def parse_output(stdout: str) -> AgentReply:
         return _failed("output is not a JSON object", stdout)
     cost = result.get("total_cost_usd")
     cost_usd = float(cost) if isinstance(cost, int | float) and cost >= 0 else None
+    models = _models(result.get("modelUsage"))
     if result.get("is_error"):
-        return _failed(
-            f"agent reported an error: {result.get('subtype', 'unknown')}", stdout, cost_usd
-        )
+        error = f"agent reported an error: {result.get('subtype', 'unknown')}"
+        return _failed(error, stdout, cost_usd, models)
     try:
         structured = result.get("structured_output")
         verdict = (
@@ -111,9 +143,28 @@ def parse_output(stdout: str) -> AgentReply:
             else verdict_from_text(str(result.get("result", "")))
         )
     except VerdictError as exc:
-        return _failed(f"no valid verdict: {exc}", stdout, cost_usd)
-    return AgentReply(verdict=verdict, raw=stdout, cost_usd=cost_usd)
+        return _failed(f"no valid verdict: {exc}", stdout, cost_usd, models)
+    return AgentReply(verdict=verdict, raw=stdout, cost_usd=cost_usd, models=models)
 
 
-def _failed(error: str, raw: str = "", cost_usd: float | None = None) -> AgentReply:
-    return AgentReply(verdict=None, raw=raw, cost_usd=cost_usd, error=error)
+def _models(usage: object) -> tuple[str, ...]:
+    """Model ids from the result's ``modelUsage``: an object of model id -> usage object.
+
+    Anything else, or a key that does not look like a model id, is left out rather than
+    failing the run: the verdict matters more than the bookkeeping.
+    """
+    if not isinstance(usage, dict):
+        return ()
+    return tuple(
+        sorted(
+            model
+            for model, counts in usage.items()
+            if isinstance(model, str) and isinstance(counts, dict) and _MODEL_ID.fullmatch(model)
+        )
+    )
+
+
+def _failed(
+    error: str, raw: str = "", cost_usd: float | None = None, models: tuple[str, ...] = ()
+) -> AgentReply:
+    return AgentReply(verdict=None, raw=raw, cost_usd=cost_usd, error=error, models=models)
