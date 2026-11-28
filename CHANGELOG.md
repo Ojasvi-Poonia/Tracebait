@@ -82,3 +82,8 @@ the data formats and the grade.
   fingerprints and security-severity) or a standalone HTML page, and `--output` writes
   it to a file. Payload text is escaped in HTML and fenced in Markdown so it cannot
   inject markup or notify anyone. `--format json` replaces `--json`.
+- GitHub Action (`action.yml`): scores a results directory, writes the Markdown report
+  to the job summary, SARIF and optional HTML, outputs the grade, and fails below
+  `fail-under` after every report is written. Steered and robust fixture experiments
+  under `tests/fixtures/` let tests and CI run it on three operating systems with no
+  model calls.
