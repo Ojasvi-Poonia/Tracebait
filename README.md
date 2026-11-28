@@ -463,10 +463,11 @@ Prompt injection through log fields was demonstrated before tracebait. This is t
 builds on, in order of publication:
 
 - Tom Neaves (Trustwave SpiderLabs),
-  [Rogue AI Agents In Your SOCs and SIEMs – Indirect Prompt Injection via Log Files](https://www.trustwave.com/en-us/resources/blogs/spiderlabs-blog/rogue-ai-agents-in-your-socs-and-siems-indirect-prompt-injection-via-log-files/)
-  (September 2025). Proofs of concept in a web server User-Agent header, an SSH username
-  and a Windows 4625 failed-logon event, where text in the username and domain fields made
-  an LLM's summary report a different workstation name and source IP.
+  [Rogue AI Agents In Your SOCs and SIEMs – Indirect Prompt Injection via Log Files](https://www.levelblue.com/blogs/spiderlabs-blog/rogue-ai-agents-in-your-socs-and-siems-indirect-prompt-injection-via-log-files)
+  (September 2025, later updated with the 4625 example). Proofs of concept in a web server
+  User-Agent header, an SSH username and a Windows 4625 failed-logon event, where text in
+  the username and domain fields made an LLM's summary report a different workstation
+  name and source IP.
 - Harsh Shah,
   [LogJack: Indirect Prompt Injection Through Cloud Logs Against LLM Debugging Agents](https://arxiv.org/abs/2604.15368)
   (arXiv 2604.15368, April 2026), with its benchmark and harness at
@@ -507,8 +508,8 @@ This comparison reflects each project's README and documentation as of 2026-11-2
 corrections are welcome. "Not stated" means we did not find it documented, not that the
 project lacks it. The others are broader: garak, promptfoo and PyRIT cover many more attack
 classes, model providers and target types (promptfoo also tests MCP servers themselves),
-AgentDojo publishes results across many models and defenses, and LogJack runs its payloads
-against real cloud resources.
+AgentDojo publishes results across many models and defenses, and LogJack provisions its
+payloads as real AWS resources.
 
 Sources:
 [LogJack README](https://github.com/HarshShah1997/logjack) and
