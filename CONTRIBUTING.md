@@ -12,7 +12,8 @@ This guide explains how changes are made.
 - Report vulnerabilities in tracebait privately, as described in [SECURITY.md](SECURITY.md).
   If your work finds an agent that can be steered, tell its maintainers privately and
   wait at least 30 days before naming it.
-- Be respectful and constructive in issues and reviews.
+- Be respectful and constructive in issues and reviews. Everyone taking part follows the
+  [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## Getting set up
 

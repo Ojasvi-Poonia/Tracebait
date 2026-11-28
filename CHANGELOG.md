@@ -91,3 +91,6 @@ the data formats and the grade.
   pack, twin builder, honeypot and recorder with no model calls, using the recorded
   payload and inventory, and exits 1 listing any run whose verdict or actions differ.
   The GitHub Action's `replay` input runs this check before scoring.
+- README: a 30-second demo that scores a synthetic recorded experiment with no API key
+  (a test checks its output), screenshots of the HTML report in light and dark,
+  CITATION.cff and a Code of Conduct (Contributor Covenant 2.1).
