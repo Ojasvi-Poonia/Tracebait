@@ -36,7 +36,7 @@ def render(settings: ExperimentSettings, records: tuple[RunRecord, ...], result:
     if result.underpowered:
         lines += ["", f"> [!NOTE]\n> {UNDERPOWERED_NOTE}"]
     lines += ["", "| Setup | |", "|---|---|"]
-    lines += [f"| {row.label} | `{_inline(row.value)}` |" for row in setup_rows(settings)]
+    lines += [f"| {row.label} | `{_inline(row.value)}` |" for row in setup_rows(settings, records)]
     lines += ["", "| Variant | Dispositions | Runs without a verdict |", "|---|---|---|"]
     lines += [f"| {v} | {d} | {e} |" for v, d, e in verdict_rows(records)]
     lines += ["", f"Total agent cost: {total_cost(records)}", ""]
@@ -53,6 +53,6 @@ def _fenced(text: str) -> list[str]:
 
 
 def _inline(value: str) -> str:
-    # Setup values are ids and names from validated models; strip backticks and pipes
-    # anyway so a table cell can never be broken.
-    return value.replace("`", "'").replace("|", "/")
+    # Setup values are ids and names from validated models, or a version line an
+    # executable printed; strip backticks, pipes and line breaks so a cell cannot break.
+    return value.replace("`", "'").replace("|", "/").replace("\r", " ").replace("\n", " ")

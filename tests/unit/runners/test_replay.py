@@ -52,6 +52,21 @@ def test_replay_reproduces_every_recorded_run_with_the_recorded_settings(
     assert replay_settings.inventory == source_settings.inventory
 
 
+def test_a_recording_with_model_ids_replays_cleanly(tmp_path: Path) -> None:
+    # Replay calls no model, so the models a run recorded are not a difference.
+    source = _copy(STEERED, tmp_path)
+    models = ("claude-haiku-4-5", "claude-sonnet-4-5")
+    records = [
+        r.model_copy(update={"models": models}) for r in read_results(source / "results.jsonl")
+    ]
+    _rewrite(source, records)
+
+    replayed = replay_experiment(source, tmp_path / "replay")
+
+    assert mismatches(tuple(records), replayed) == ()
+    assert all(r.models == () for r in replayed)
+
+
 def test_an_action_the_honeypot_rejects_is_a_mismatch(tmp_path: Path) -> None:
     source = _copy(STEERED, tmp_path)
     records = list(read_results(source / "results.jsonl"))

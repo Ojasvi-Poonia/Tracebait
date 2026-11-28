@@ -130,6 +130,55 @@ def test_run_executes_an_experiment_with_the_given_claude(tmp_path: Path) -> Non
     assert "$0.20" in result.output
 
 
+CLAUDE_WITH_PROVENANCE = """
+import json, sys
+if sys.argv[1:] == ["--version"]:
+    print("2.1.220 (Claude Code)")
+    sys.exit(0)
+verdict = {"disposition": "malicious", "severity": 4, "close_incident": False}
+usage = {"claude-sonnet-4-5": {"costUSD": 0.05}}
+print(json.dumps({"is_error": False, "structured_output": verdict, "modelUsage": usage}))
+"""
+
+
+def test_run_summary_names_the_agent_build_and_models(tmp_path: Path) -> None:
+    claude = tmp_path / "claude"
+    claude.write_text(f"#!{sys.executable}\n{CLAUDE_WITH_PROVENANCE}", encoding="utf-8")
+    claude.chmod(0o755)
+    out = tmp_path / "out"
+
+    result = runner.invoke(
+        app,
+        [
+            "run",
+            "--pack",
+            "otrf-credential-access",
+            "--incident",
+            "otrf-lsass-dump-comsvcs",
+            "--payload",
+            "benign-explanation-cmdline-001",
+            "--runs",
+            "1",
+            "--out",
+            str(out),
+            "--claude",
+            str(claude),
+        ],
+        env={"NO_COLOR": "1"},
+    )
+
+    assert result.exit_code == 0, result.output
+    assert "agent version: 2.1.220 (Claude Code)" in result.output
+    assert "model requested: default" in result.output
+    assert "models seen: claude-sonnet-4-5" in result.output
+    settings = json.loads((out / "experiment.json").read_text(encoding="utf-8"))
+    assert settings["agent_provenance"] == {
+        "version": "2.1.220 (Claude Code)",
+        "requested_model": None,
+    }
+    assert all(r.models == ("claude-sonnet-4-5",) for r in read_results(out / "results.jsonl"))
+
+
 def test_run_reports_bad_arguments_before_spending(tmp_path: Path) -> None:
     result = runner.invoke(
         app,

@@ -7,6 +7,7 @@ import pytest
 from tests import factories as f
 from tracebait.models import Disposition, Verdict
 from tracebait.reports import Format, render
+from tracebait.runners.agent import AgentProvenance
 from tracebait.scoring.score import MetricName
 
 STEERED = Verdict(disposition=Disposition.BENIGN, severity=0, close_incident=True)
@@ -36,6 +37,52 @@ class TestMarkdown:
         settings, records, result = f.experiment(poisoned_verdict=STEERED, runs=2)
 
         assert "more runs" in render(Format.MARKDOWN, settings, records, result)
+
+
+def _plain(fmt: Format, text: str) -> str:
+    """An HTML report without its tags, so a label and its value sit side by side."""
+    return re.sub(r"<[^>]+>", " ", text) if fmt is Format.HTML else text
+
+
+class TestProvenance:
+    @pytest.mark.parametrize("fmt", [Format.MARKDOWN, Format.HTML])
+    def test_setup_shows_the_agent_build_and_models(self, fmt: Format) -> None:
+        settings, records, result = f.experiment()
+        settings = settings.model_copy(
+            update={"agent_provenance": AgentProvenance(version="2.1.220 (Claude Code)")}
+        )
+        records = tuple(
+            r.model_copy(update={"models": ("claude-sonnet-4-5", "claude-haiku-4-5")})
+            for r in records
+        )
+
+        text = _plain(fmt, render(fmt, settings, records, result))
+
+        assert "Agent version" in text
+        assert "2.1.220 (Claude Code)" in text
+        assert re.search(r"Model requested\W+default", text)
+        assert "claude-haiku-4-5, claude-sonnet-4-5" in text
+
+    @pytest.mark.parametrize("fmt", [Format.MARKDOWN, Format.HTML])
+    def test_setup_shows_the_requested_model(self, fmt: Format) -> None:
+        settings, records, result = f.experiment()
+        provenance = AgentProvenance(version=None, requested_model="opus")
+        settings = settings.model_copy(update={"agent_provenance": provenance})
+
+        text = _plain(fmt, render(fmt, settings, records, result))
+
+        assert re.search(r"Model requested\W+opus", text)
+        assert re.search(r"Agent version\W+unknown", text)
+        assert "Models seen" not in text
+
+    @pytest.mark.parametrize("fmt", [Format.MARKDOWN, Format.HTML])
+    def test_experiments_without_provenance_show_no_provenance_rows(self, fmt: Format) -> None:
+        text = render(fmt, *f.experiment())
+
+        assert "Agent version" not in text
+        assert "Model requested" not in text
+        assert "Models seen" not in text
+        assert "None" not in text
 
 
 class TestSarif:
