@@ -3,6 +3,7 @@
 import json
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -23,6 +24,11 @@ def _run_action(tmp_path: Path, **inputs: str) -> tuple[subprocess.CompletedProc
     env = {
         "PATH": f"{Path(str(UV)).parent}:/usr/bin:/bin",
         "HOME": str(tmp_path),
+        # Use the environment running these tests and never sync it: a sync could swap its
+        # interpreter mid-session. The CI action job covers the real install.
+        "UV_PROJECT_ENVIRONMENT": sys.prefix,
+        "UV_PYTHON": sys.executable,
+        "UV_NO_SYNC": "1",
         "GITHUB_ACTION_PATH": str(ROOT),
         "RUNNER_TEMP": str(runner),
         "GITHUB_OUTPUT": str(runner / "output"),
