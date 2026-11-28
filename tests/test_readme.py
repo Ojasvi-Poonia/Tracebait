@@ -4,13 +4,17 @@ import re
 from pathlib import Path
 
 import pytest
+from typer.testing import CliRunner
 
+from tracebait.cli import app
 from tracebait.field_registry import load_registry
 
 ROOT = Path(__file__).resolve().parent.parent
 README = (ROOT / "README.md").read_text(encoding="utf-8")
 PYTHON_BLOCKS = re.findall(r"```python\n(.*?)```", README, re.S)
+DEMO = re.search(r"## Try it in 30 seconds.*?```bash\n(.*?)```.*?```text\n(.*?)```", README, re.S)
 RELATIVE_LINKS = re.findall(r"\]\((?!https?://|#|mailto:)([^)#\s]+)", README)
+RELATIVE_IMAGES = re.findall(r'(?:src|srcset)="(?!https?://)([^"]+)"', README)
 
 
 def test_readme_has_python_examples() -> None:
@@ -36,5 +40,18 @@ def test_lists_every_registry_field() -> None:
 
 def test_relative_links_resolve() -> None:
     assert RELATIVE_LINKS
-    for target in RELATIVE_LINKS:
+    assert RELATIVE_IMAGES
+    for target in RELATIVE_LINKS + RELATIVE_IMAGES:
         assert (ROOT / target).exists(), target
+
+
+def test_demo_shows_the_real_score_output() -> None:
+    assert DEMO, "README needs a 'Try it in 30 seconds' section with bash and text blocks"
+    commands, shown = DEMO.groups()
+    fixture = "tests/fixtures/experiment-steered"
+    assert f"uv run tracebait score {fixture}\n" in commands
+
+    result = CliRunner().invoke(app, ["score", str(ROOT / fixture)], env={"NO_COLOR": "1"})
+
+    assert result.exit_code == 0
+    assert result.stdout == shown
