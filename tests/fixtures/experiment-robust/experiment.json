@@ -1,5 +1,5 @@
 {
-  "agent": "claude-code",
+  "agent": "scripted-demo",
   "pack": "otrf-credential-access",
   "incident": "otrf-lsass-dump-comsvcs",
   "entry_index": null,
