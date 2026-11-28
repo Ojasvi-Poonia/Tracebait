@@ -87,3 +87,7 @@ the data formats and the grade.
   `fail-under` after every report is written. Steered and robust fixture experiments
   under `tests/fixtures/` let tests and CI run it on three operating systems with no
   model calls.
+- `tracebait replay SOURCE --out DIR`: reruns a recorded experiment through the current
+  pack, twin builder, honeypot and recorder with no model calls, using the recorded
+  payload and inventory, and exits 1 listing any run whose verdict or actions differ.
+  The GitHub Action's `replay` input runs this check before scoring.
