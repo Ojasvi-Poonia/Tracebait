@@ -1,19 +1,35 @@
 #!/usr/bin/env bash
 # Score a tracebait experiment for the GitHub Action in action.yml.
-# Inputs arrive as environment variables: RESULTS, FAIL_UNDER, SARIF, HTML and SUMMARY.
+# Inputs arrive as environment variables: RESULTS, FAIL_UNDER, SARIF, HTML, SUMMARY and
+# REPLAY.
 set -euo pipefail
 
 run() {
   uv run --project "$GITHUB_ACTION_PATH" --locked --no-dev --quiet "$@"
 }
 
-case "$SUMMARY" in
-  true | false) ;;
-  *) echo "::error title=tracebait::summary must be true or false"; exit 2 ;;
-esac
+for flag in summary replay; do
+  value="$SUMMARY"
+  [ "$flag" = replay ] && value="$REPLAY"
+  case "$value" in
+    true | false) ;;
+    *) echo "::error title=tracebait::$flag must be true or false"; exit 2 ;;
+  esac
+done
 if [ -n "$FAIL_UNDER" ] && ! [[ "$FAIL_UNDER" =~ ^([0-9]|[1-9][0-9]|100)$ ]]; then
   echo "::error title=tracebait::fail-under must be a whole number from 0 to 100"
   exit 2
+fi
+
+# A replay only checks that the recorded runs still come out the same; the original
+# directory is scored, so report locations point at the committed files.
+if [ "$REPLAY" = true ]; then
+  replayed="$RUNNER_TEMP/tracebait-replay"
+  rm -rf "$replayed"
+  if ! run tracebait replay "$RESULTS" --out "$replayed"; then
+    echo "::error title=tracebait::the recorded runs came out differently on replay"
+    exit 1
+  fi
 fi
 
 # Reports are written before the threshold is checked, so a failing job still has them.

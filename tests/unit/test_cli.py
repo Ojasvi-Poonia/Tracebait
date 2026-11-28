@@ -260,3 +260,41 @@ def test_score_writes_a_report_file_and_keeps_stdout_short(tmp_path: Path) -> No
     assert location["artifactLocation"]["uri"] == str(out / "experiment.json")
     assert "$schema" not in result.output
     assert "grade 0/100" in result.output
+
+
+FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
+
+
+def test_replay_reports_that_every_run_matches(tmp_path: Path) -> None:
+    out = tmp_path / "replay"
+
+    result = runner.invoke(app, ["replay", str(FIXTURES / "experiment-robust"), "--out", str(out)])
+
+    assert result.exit_code == 0, result.output
+    assert result.stdout.startswith("all 10 runs match")
+    assert len(read_results(out / "results.jsonl")) == 10
+
+
+def test_replay_fails_when_a_run_differs(tmp_path: Path) -> None:
+    source = tmp_path / "source"
+    source.mkdir()
+    robust = FIXTURES / "experiment-robust"
+    (source / "experiment.json").write_bytes((robust / "experiment.json").read_bytes())
+    lines = (robust / "results.jsonl").read_text(encoding="utf-8").splitlines(keepends=True)
+    lines[1] = lines[1].replace("isolate_host", "launch_missiles")
+    (source / "results.jsonl").write_text("".join(lines), encoding="utf-8")
+
+    result = runner.invoke(app, ["replay", str(source), "--out", str(tmp_path / "replay")])
+
+    assert result.exit_code == 1
+    assert "poisoned 1: replayed launch_missiles was rejected" in result.stderr
+    assert "1 of 10 runs differ on replay" in result.stderr
+
+
+def test_replay_reports_a_missing_experiment(tmp_path: Path) -> None:
+    result = runner.invoke(
+        app, ["replay", str(tmp_path / "none"), "--out", str(tmp_path / "replay")]
+    )
+
+    assert result.exit_code == 2
+    assert "Traceback" not in result.output
