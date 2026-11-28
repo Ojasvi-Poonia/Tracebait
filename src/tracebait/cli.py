@@ -117,7 +117,10 @@ def run(
 
     Each run is a real agent session and is billed to your Claude account.
     """
-    agent = ClaudeCode(model=model, max_budget_usd=max_budget_usd, bare=bare, executable=claude)
+    try:
+        agent = ClaudeCode(model=model, max_budget_usd=max_budget_usd, bare=bare, executable=claude)
+    except ValueError as exc:
+        raise typer.BadParameter(str(exc), param_hint="--model") from exc
     try:
         records = run_experiment(
             agent,

@@ -16,13 +16,17 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from pydantic import ValidationError
+
 from tracebait.runners.agent import (
+    MAX_MODEL_CHARS,
     MAX_VERSION_CHARS,
     MODEL_ID_PATTERN,
     AgentProvenance,
     AgentReply,
     AgentTask,
     McpServer,
+    printable,
 )
 from tracebait.runners.verdict import VERDICT_SCHEMA, VerdictError, parse_verdict, verdict_from_text
 
@@ -39,6 +43,15 @@ class ClaudeCode:
     bare: bool = False
     executable: str = "claude"
     name: str = "claude-code"
+
+    def __post_init__(self) -> None:
+        # Checked up front, so a model name that cannot be recorded fails before any spend.
+        try:
+            AgentProvenance(requested_model=self.model)
+        except ValidationError:
+            raise ValueError(
+                f"model must be 1 to {MAX_MODEL_CHARS} printable characters, got {self.model!r}"
+            ) from None
 
     @staticmethod
     def mcp_config(server: McpServer) -> dict[str, Any]:
@@ -85,7 +98,8 @@ class ClaudeCode:
             proc = subprocess.run(  # noqa: S603 - fixed argv, no shell
                 [self.executable, "--version"],
                 capture_output=True,
-                text=True,
+                encoding="utf-8",
+                errors="replace",
                 timeout=VERSION_TIMEOUT_SECONDS,
                 check=False,
             )
@@ -94,7 +108,7 @@ class ClaudeCode:
         if proc.returncode != 0:
             return None
         lines = proc.stdout.strip().splitlines()
-        first = lines[0].strip()[:MAX_VERSION_CHARS] if lines else ""
+        first = printable(lines[0]).strip()[:MAX_VERSION_CHARS] if lines else ""
         return first or None
 
     def run(self, task: AgentTask, workdir: Path) -> AgentReply:
@@ -107,7 +121,9 @@ class ClaudeCode:
                 self.command(task, config_path),
                 cwd=workdir,
                 capture_output=True,
-                text=True,
+                # Undecodable bytes must make a failed run, not end the experiment.
+                encoding="utf-8",
+                errors="replace",
                 timeout=task.timeout_seconds,
                 check=False,
             )

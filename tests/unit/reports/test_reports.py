@@ -84,6 +84,34 @@ class TestProvenance:
         assert "Models seen" not in text
         assert "None" not in text
 
+    @pytest.mark.parametrize(
+        ("version", "model"),
+        [
+            ("1 `x` | <b>@octocat</b>", "a|b`c`<script>"),
+            # Validation forbids line breaks; the renderer must hold even if it is bypassed.
+            ("1 `x` | <b>@octocat</b>", "a|b\r\n`c`<script>"),
+            ("2\n| injected | <b>@octocat</b> |", "sonnet<script>"),
+        ],
+    )
+    def test_hostile_provenance_cannot_break_out(self, version: str, model: str) -> None:
+        settings, records, result = f.experiment()
+        hostile = AgentProvenance.model_construct(version=version, requested_model=model)
+        settings = settings.model_copy(update={"agent_provenance": hostile})
+
+        text = render(Format.MARKDOWN, settings, records, result)
+        page = render(Format.HTML, settings, records, result)
+
+        table = text.split("| Setup | |\n|---|---|\n", 1)[1].split("\n\n", 1)[0]
+        rows = table.splitlines()
+        assert len(rows) == 8  # agent, version, model, pack, incident, payload, field, runs
+        for row in rows:
+            assert row.startswith("| ")
+            assert row.count("|") == 3, row
+            assert row.count("`") == 2, row
+        assert "<script>" not in page
+        assert "&lt;script&gt;" in page
+        assert "&lt;b&gt;@octocat&lt;/b&gt;" in page
+
 
 class TestSarif:
     def test_is_sarif_2_1_0_with_a_rule_per_metric(self) -> None:

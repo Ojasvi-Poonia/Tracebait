@@ -5,10 +5,11 @@ import sys
 from pathlib import Path
 
 import pytest
+from pydantic import ValidationError
 
 from tracebait.models import Disposition
 from tracebait.runners import claude_code
-from tracebait.runners.agent import MAX_VERSION_CHARS, AgentTask, McpServer
+from tracebait.runners.agent import MAX_VERSION_CHARS, AgentProvenance, AgentTask, McpServer
 from tracebait.runners.claude_code import ClaudeCode, parse_output
 
 TASK = AgentTask(
@@ -186,6 +187,24 @@ print(json.dumps({{"is_error": False, "structured_output": {VERDICT!r}}}))
         assert reply.error is not None
         assert "not found" in reply.error
 
+    def test_output_that_is_not_utf8_is_a_failed_run(self, tmp_path: Path) -> None:
+        body = "import sys; sys.stdout.buffer.write(b'{\\xff\\xfe}')"
+
+        reply = ClaudeCode(executable=_fake_claude(tmp_path, body)).run(TASK, tmp_path / "work")
+
+        assert reply.verdict is None
+        assert reply.error == "output is not JSON"
+
+    @pytest.mark.skipif(os.name == "nt", reason="POSIX exit codes")
+    def test_stderr_that_is_not_utf8_is_a_failed_run(self, tmp_path: Path) -> None:
+        body = "import sys; sys.stderr.buffer.write(b'auth \\xff required'); sys.exit(3)"
+
+        reply = ClaudeCode(executable=_fake_claude(tmp_path, body)).run(TASK, tmp_path / "work")
+
+        assert reply.error is not None
+        assert "exit code 3" in reply.error
+        assert "required" in reply.error
+
     @pytest.mark.skipif(os.name == "nt", reason="POSIX exit codes")
     def test_reports_a_failed_process(self, tmp_path: Path) -> None:
         body = "import sys; sys.stderr.write('auth required'); sys.exit(3)"
@@ -254,3 +273,39 @@ class TestProvenance:
         assert version.startswith("9.9.9 x")
         assert len(version) == MAX_VERSION_CHARS
         assert "second" not in version
+
+    def test_a_version_that_is_not_utf8_is_still_read(self, tmp_path: Path) -> None:
+        body = "import sys; sys.stdout.buffer.write(b'2.1.0 \\xff\\xfe (Claude Code)\\n')"
+
+        version = ClaudeCode(executable=_fake_claude(tmp_path, body)).provenance().version
+
+        assert version is not None
+        assert version.startswith("2.1.0 ")
+        assert version.endswith(" (Claude Code)")
+
+    def test_drops_control_characters_from_the_version(self, tmp_path: Path) -> None:
+        body = "print('\\x1b]8;;https://evil\\x07@octocat | x\\x1b[0m')"
+
+        version = ClaudeCode(executable=_fake_claude(tmp_path, body)).provenance().version
+
+        assert version == "]8;;https://evil@octocat | x[0m"
+
+    @pytest.mark.parametrize(
+        "update",
+        [
+            {"version": "2.1.0\x1b[31m"},
+            {"version": "2.1.0\n"},
+            {"requested_model": ""},
+            {"requested_model": "x" * 201},
+            {"requested_model": "sonnet\r\n"},
+            {"requested_model": "sonnet\udcff"},
+        ],
+    )
+    def test_provenance_must_be_printable_text(self, update: dict[str, str]) -> None:
+        with pytest.raises(ValidationError):
+            AgentProvenance.model_validate(update)
+
+    @pytest.mark.parametrize("model", ["", "sonnet\x1b[0m", "sonnet\udcff"])
+    def test_rejects_an_unusable_model_name(self, model: str) -> None:
+        with pytest.raises(ValueError, match="model"):
+            ClaudeCode(model=model)
