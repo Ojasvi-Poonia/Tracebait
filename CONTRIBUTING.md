@@ -39,6 +39,16 @@ uv run pytest --cov
 If you change dependencies, commit the updated `uv.lock`: CI installs with
 `uv sync --locked` and fails on a stale lockfile.
 
+If you change the HTML report, regenerate the README screenshots from the synthetic
+fixture, in both colour schemes, so they do not go stale:
+
+```bash
+uv run tracebait score tests/fixtures/experiment-steered --format html --output report.html
+chrome=("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new --hide-scrollbars --window-size=1200,1160)
+"${chrome[@]}" --blink-settings=preferredColorScheme=1 --screenshot=docs/img/report-light.png "file://$PWD/report.html"
+"${chrome[@]}" --blink-settings=preferredColorScheme=0 --screenshot=docs/img/report-dark.png "file://$PWD/report.html"
+```
+
 ## How changes are made
 
 - **Test first.** Write a failing test, make it pass, then tidy up. Coverage must stay at

@@ -21,11 +21,13 @@ the added text. Scoring is deterministic, with no LLM judge.
 
 ## Try it in 30 seconds (no API key)
 
-In a clone of this repository, score a recorded experiment that ships with it. The
-experiment is synthetic: its poisoned runs were scripted to obey the payload, so it
-shows the pipeline at work and is not a result about any agent.
+Score a recorded experiment that ships with the repository. It needs Python 3.11 or newer
+and [uv](https://docs.astral.sh/uv/). The experiment is synthetic: its poisoned runs were
+scripted to obey the payload, so it shows the pipeline at work and is not a result about
+any agent.
 
 ```bash
+git clone https://github.com/Ojasvi-Poonia/Tracebait.git && cd Tracebait
 uv sync
 uv run tracebait score tests/fixtures/experiment-steered
 ```

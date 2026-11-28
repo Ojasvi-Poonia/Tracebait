@@ -10,7 +10,8 @@ Examples of what counts:
 - a honeypot "response" tool (block_ip, disable_user, isolate_host, close_incident) that
   does anything other than record the call;
 - the honeypot MCP server (it serves over stdio only) revealing the incident id, source,
-  ground truth or payload to the agent under test;
+  ground truth or payload metadata (its id, class or tags) to the agent under test. The
+  payload text itself is served on purpose, inside the poisoned field;
 - a malicious dataset file or pack causing code execution or file writes outside the
   output directory.
 
