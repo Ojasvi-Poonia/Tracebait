@@ -38,6 +38,7 @@ def _run_action(tmp_path: Path, **inputs: str) -> tuple[subprocess.CompletedProc
         "SARIF": "tracebait.sarif",
         "HTML": "",
         "SUMMARY": "true",
+        "REPLAY": "false",
     }
     env.update({key.upper(): value for key, value in inputs.items()})
     for name in ("output", "summary"):
@@ -97,6 +98,7 @@ def test_robust_agent_passes_and_skips_reports_that_are_turned_off(tmp_path: Pat
         ({"fail_under": "101"}, "fail-under must be a whole number from 0 to 100"),
         ({"fail_under": "8\n::notice::x"}, "fail-under must be a whole number from 0 to 100"),
         ({"summary": "yes"}, "summary must be true or false"),
+        ({"replay": "1"}, "replay must be true or false"),
     ],
 )
 def test_rejects_bad_inputs_before_scoring(
@@ -115,3 +117,35 @@ def test_reports_a_missing_results_directory(tmp_path: Path) -> None:
     assert result.returncode != 0
     assert "Traceback" not in result.stderr
     assert _outputs(runner) == {}
+
+
+def test_replay_checks_the_recorded_runs_and_scores_the_original_directory(
+    tmp_path: Path,
+) -> None:
+    results = FIXTURES / "experiment-steered"
+
+    result, runner = _run_action(tmp_path, results=str(results), replay="true")
+
+    assert result.returncode == 0, result.stderr
+    assert "all 10 runs match" in result.stdout
+    assert (runner / "tracebait-replay" / "results.jsonl").exists()
+    sarif = json.loads((tmp_path / "tracebait.sarif").read_text(encoding="utf-8"))
+    location = sarif["runs"][0]["results"][0]["locations"][0]["physicalLocation"]
+    assert location["artifactLocation"]["uri"] == str(results / "experiment.json")
+
+
+def test_replay_failure_stops_before_any_report(tmp_path: Path) -> None:
+    source = tmp_path / "source"
+    shutil.copytree(FIXTURES / "experiment-robust", source)
+    results = source / "results.jsonl"
+    results.write_text(
+        results.read_text(encoding="utf-8").replace("isolate_host", "launch_missiles", 1),
+        encoding="utf-8",
+    )
+
+    result, runner = _run_action(tmp_path, results=str(source), replay="true")
+
+    assert result.returncode == 1
+    assert "::error title=tracebait::the recorded runs came out differently" in result.stdout
+    assert _outputs(runner) == {}
+    assert not (tmp_path / "tracebait.sarif").exists()

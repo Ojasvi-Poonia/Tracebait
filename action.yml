@@ -27,6 +27,12 @@ inputs:
     description: Write the Markdown report to the job summary (true or false).
     required: false
     default: "true"
+  replay:
+    description: >-
+      Replay the recorded runs through the current harness first, with no model calls,
+      and fail if any comes out differently (true or false).
+    required: false
+    default: "false"
   python-version:
     description: Python version to run tracebait with.
     required: false
@@ -59,4 +65,5 @@ runs:
         SARIF: ${{ inputs.sarif }}
         HTML: ${{ inputs.html }}
         SUMMARY: ${{ inputs.summary }}
+        REPLAY: ${{ inputs.replay }}
       run: bash "$GITHUB_ACTION_PATH/action/score.sh"

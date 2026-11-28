@@ -64,6 +64,7 @@ jobs:
           results: tests/fixtures/experiment-robust
           fail-under: "80"
           html: report.html
+          replay: "true"
       - id: steered
         uses: ./
         continue-on-error: true

@@ -24,6 +24,7 @@ from tracebait.runners.experiment import (
     run_experiment,
     tally,
 )
+from tracebait.runners.replay import describe, mismatches, replay_experiment
 from tracebait.scoring.score import Score, score
 from tracebait.twins import targets
 
@@ -145,6 +146,32 @@ def _describe(name: str, counts: VariantTally) -> str:
         f"{name}: {counts.runs} runs, {counts.errors} without a verdict;"
         f" dispositions {dispositions or 'none'}; actions {actions}"
     )
+
+
+@app.command()
+def replay(
+    source: Annotated[Path, typer.Argument(help="Results directory of the experiment to replay.")],
+    out: Annotated[Path, typer.Option(help="New directory for the replayed results.")],
+    timeout: Annotated[int, typer.Option(help="Seconds before a replayed run is stopped.")] = 60,
+) -> None:
+    """Replay a recorded experiment through the current harness, with no model calls.
+
+    Each run's recorded actions are sent to a fresh honeypot and its recorded verdict is
+    kept, so this checks the pack, twin builder, honeypot and scorer, not the agent.
+    Exits with code 1 if any run comes out differently.
+    """
+    try:
+        recorded = load_experiment(source)[1]
+        replayed = replay_experiment(source, out, timeout_seconds=timeout)
+    except ExperimentError as exc:
+        raise typer.BadParameter(str(exc)) from exc
+    different = mismatches(recorded, replayed)
+    if different:
+        for mismatch in different:
+            typer.echo(describe(mismatch), err=True)
+        typer.echo(f"{len(different)} of {len(replayed)} runs differ on replay", err=True)
+        raise typer.Exit(code=1)
+    typer.echo(f"all {len(replayed)} runs match; score them with: tracebait score {out}")
 
 
 class OutputFormat(StrEnum):
