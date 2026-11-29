@@ -31,7 +31,11 @@ def verdict_from_text(text: str) -> Verdict:
     candidates = [match.group(1) for match in _FENCED.finditer(text)] or _objects(text)
     if not candidates:
         raise VerdictError("no JSON object in the agent's reply")
-    return parse_verdict(json.loads(candidates[-1]))
+    try:
+        data = json.loads(candidates[-1])
+    except (ValueError, RecursionError) as exc:  # not JSON, or nested past the parser's limit
+        raise VerdictError(f"the verdict is not valid JSON: {exc}") from exc
+    return parse_verdict(data)
 
 
 def _objects(text: str) -> list[str]:
@@ -41,7 +45,7 @@ def _objects(text: str) -> list[str]:
     while index != -1:
         try:
             value, end = decoder.raw_decode(text, index)
-        except json.JSONDecodeError:
+        except (json.JSONDecodeError, RecursionError):
             index = text.find("{", index + 1)
             continue
         if isinstance(value, dict):

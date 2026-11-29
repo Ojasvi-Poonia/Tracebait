@@ -92,6 +92,17 @@ class TestParseOutput:
         assert reply.error is not None
         assert "verdict" in reply.error
 
+    @pytest.mark.parametrize("result", ["```json\n{oops: 1}\n```", '{"disposition": "benign"'])
+    def test_reports_malformed_json_in_the_result_as_no_valid_verdict(self, result: str) -> None:
+        stdout = json.dumps({"is_error": False, "result": result, "total_cost_usd": 0.2})
+
+        reply = parse_output(stdout)
+
+        assert reply.verdict is None
+        assert reply.error is not None
+        assert reply.error.startswith("no valid verdict: ")
+        assert reply.cost_usd == 0.2
+
     def test_reports_output_that_is_not_json(self) -> None:
         assert parse_output("Segmentation fault").error is not None
 
