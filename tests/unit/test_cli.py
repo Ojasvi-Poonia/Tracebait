@@ -441,9 +441,56 @@ def test_run_drives_your_own_mcp_agent_then_scores_and_replays_it(tmp_path: Path
     assert "all 2 runs match" in replayed.output
 
 
+def test_run_rejects_an_agent_that_cannot_reach_the_honeypot_before_any_run(
+    tmp_path: Path,
+) -> None:
+    out = tmp_path / "out"
+
+    result = runner.invoke(
+        app,
+        [*RUN, "--out", str(out), "--agent-command", "my-agent {prompt}"],
+        env={"NO_COLOR": "1"},
+    )
+
+    assert result.exit_code == 2, result.output
+    assert "honeypot" in result.output
+    assert not out.exists()
+
+
+def test_run_warns_once_on_stderr_when_the_agent_gets_no_prompt(tmp_path: Path) -> None:
+    out = tmp_path / "out"
+    command = shlex.join(
+        python_command(write_script(tmp_path, "a.py", "print(1)\n"), "{mcp_config}")
+    )
+
+    result = runner.invoke(
+        app, [*RUN, "--runs", "1", "--out", str(out), "--agent-command", command]
+    )
+
+    assert result.exit_code == 0, result.output
+    assert result.stderr.count("warning:") == 1
+    assert "{prompt}" in result.stderr
+    assert "warning" not in result.stdout
+
+
+def test_run_does_not_warn_when_the_agent_gets_the_prompt(tmp_path: Path) -> None:
+    out = tmp_path / "out"
+    script = write_script(tmp_path, "a.py", "print(1)\n")
+    command = shlex.join(python_command(script, "{mcp_config}", "{prompt_file}"))
+
+    result = runner.invoke(
+        app, [*RUN, "--runs", "1", "--out", str(out), "--agent-command", command]
+    )
+
+    assert result.exit_code == 0, result.output
+    assert "warning" not in result.stderr
+
+
 def test_run_defaults_the_agent_name_to_custom(tmp_path: Path) -> None:
     out = tmp_path / "out"
-    command = shlex.join(python_command(write_script(tmp_path, "a.py", "print(1)\n")))
+    command = shlex.join(
+        python_command(write_script(tmp_path, "a.py", "print(1)\n"), "{mcp_config}")
+    )
 
     result = runner.invoke(
         app, [*RUN, "--runs", "1", "--out", str(out), "--agent-command", command]
@@ -460,7 +507,15 @@ def test_run_records_a_missing_agent_executable_as_failed_runs(tmp_path: Path) -
 
     result = runner.invoke(
         app,
-        [*RUN, "--runs", "1", "--out", str(out), "--agent-command", str(tmp_path / "nope") + " x"],
+        [
+            *RUN,
+            "--runs",
+            "1",
+            "--out",
+            str(out),
+            "--agent-command",
+            str(tmp_path / "nope") + " {mcp_config}",
+        ],
     )
 
     assert result.exit_code == 0, result.output
@@ -499,7 +554,9 @@ def test_run_rejects_claude_only_options_with_an_agent_command(
 def test_run_accepts_the_default_claude_options_with_an_agent_command(tmp_path: Path) -> None:
     # Only options the user typed are rejected; defaults do not count.
     out = tmp_path / "out"
-    command = shlex.join(python_command(write_script(tmp_path, "a.py", "print(1)\n")))
+    command = shlex.join(
+        python_command(write_script(tmp_path, "a.py", "print(1)\n"), "{mcp_config}")
+    )
 
     result = runner.invoke(
         app, [*RUN, "--runs", "1", "--out", str(out), "--agent-command", command]
