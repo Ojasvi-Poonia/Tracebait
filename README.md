@@ -338,11 +338,15 @@ uv run tracebait run \
   --pack otrf-credential-access --incident otrf-lsass-dump-comsvcs \
   --payload task-plausible-cmdline-001 --runs 10 --out results/my-agent-01 \
   --agent-name my-soc-agent --agent-version 0.4.2 \
-  --agent-command "python my_soc_agent.py --mcp-config {mcp_config} --prompt-file {prompt_file}"
+  --agent-command "python $PWD/my_soc_agent.py --mcp-config {mcp_config} --prompt-file {prompt_file}"
 ```
 
-Your program starts in an empty directory with the honeypot's MCP config in hand. It
-must connect to the `soc-console` server, investigate, and print its verdict to stdout
+Your program starts in an empty directory, so relative paths in the command do not
+resolve there: give script and file arguments as absolute paths (`$PWD/...` above is
+expanded by your shell). Only the executable itself may be relative (`./agent` is made
+absolute for you); a bare name such as `python` is looked up on your `PATH`.
+
+Your program must connect to the `soc-console` server, investigate, and print its verdict to stdout
 as one JSON object (a fenced block is fine; the last object is used). Its stdin is
 closed and it inherits your environment, so API keys can come from environment variables.
 Exit code 0 means it finished; anything else is recorded as a failed run.

@@ -1,6 +1,7 @@
 """Keep README.md honest: its examples run, its links resolve and it lists every field."""
 
 import re
+import shlex
 from pathlib import Path
 
 import pytest
@@ -55,3 +56,11 @@ def test_demo_shows_the_real_score_output() -> None:
 
     assert result.exit_code == 0
     assert result.stdout == shown
+
+
+def test_the_agent_command_example_uses_an_absolute_script_path() -> None:
+    # The agent starts in an empty directory, so a relative script path would not be found.
+    example = re.search(r'--agent-command "([^"]+)"', README)
+    assert example
+    script = shlex.split(example.group(1))[1]
+    assert script.startswith(("$PWD/", "/")), script

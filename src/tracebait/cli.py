@@ -1,5 +1,6 @@
 """Command-line entry point (``tracebait``)."""
 
+import os
 import shlex
 from enum import StrEnum
 from pathlib import Path
@@ -192,7 +193,13 @@ def _reject_set(ctx: typer.Context, names: tuple[str, ...], why: str) -> None:
 def _command_agent(command: str, name: str, version: str | None) -> CommandAgent:
     """Build the agent before any run, so a bad template costs nothing."""
     try:
-        return CommandAgent(tuple(shlex.split(command)), name=name, version=version)
+        argv = shlex.split(command)
+        # The agent starts in an empty directory, so a relative path to the program would be
+        # "not found" there. A bare name is left for the PATH lookup; other arguments are
+        # passed as typed, and the README says they must be absolute.
+        if argv and (os.sep in argv[0] or (os.altsep and os.altsep in argv[0])):
+            argv[0] = str(Path(argv[0]).absolute())  # not resolve(): a venv python is a symlink
+        return CommandAgent(tuple(argv), name=name, version=version)
     except ValueError as exc:  # shlex (unclosed quote) and CommandAgent (template) alike
         raise typer.BadParameter(str(exc), param_hint="--agent-command") from exc
 
