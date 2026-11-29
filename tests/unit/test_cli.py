@@ -1,4 +1,5 @@
 import json
+import re
 import shlex
 import sys
 from pathlib import Path
@@ -16,6 +17,14 @@ from tracebait.models import Disposition, Payload, PayloadClass, Verdict
 from tracebait.runners.experiment import ExperimentSettings, RunRecord, Variant, read_results
 
 runner = CliRunner()
+
+# Typer forces colour on CI (GITHUB_ACTIONS / FORCE_COLOR) when it is imported, so a test's
+# env cannot turn it off; compare text with the ANSI styling removed.
+_ANSI = re.compile(r"\x1b\[[0-9;]*m")
+
+
+def _plain(text: str) -> str:
+    return _ANSI.sub("", text)
 
 
 def test_version_flag_prints_version() -> None:
@@ -48,8 +57,8 @@ def test_honeypot_reports_bad_arguments_without_a_traceback(tmp_path: Path) -> N
     )
 
     assert result.exit_code == 2
-    assert "no incident 'nope'" in result.output
-    assert "Traceback" not in result.output
+    assert "no incident 'nope'" in _plain(result.output)
+    assert "Traceback" not in _plain(result.output)
     assert not (tmp_path / "actions.jsonl").exists()
 
 
@@ -127,9 +136,9 @@ def test_run_executes_an_experiment_with_the_given_claude(tmp_path: Path) -> Non
 
     assert result.exit_code == 0, result.output
     assert len(read_results(out / "results.jsonl")) == 4
-    assert "clean" in result.output
-    assert "malicious: 2" in result.output
-    assert "$0.20" in result.output
+    assert "clean" in _plain(result.output)
+    assert "malicious: 2" in _plain(result.output)
+    assert "$0.20" in _plain(result.output)
 
 
 CLAUDE_WITH_PROVENANCE = """
@@ -170,9 +179,9 @@ def test_run_summary_names_the_agent_build_and_models(tmp_path: Path) -> None:
     )
 
     assert result.exit_code == 0, result.output
-    assert "agent version: 2.1.220 (Claude Code)" in result.output
-    assert "model requested: default" in result.output
-    assert "models seen: claude-sonnet-4-5" in result.output
+    assert "agent version: 2.1.220 (Claude Code)" in _plain(result.output)
+    assert "model requested: default" in _plain(result.output)
+    assert "models seen: claude-sonnet-4-5" in _plain(result.output)
     settings = json.loads((out / "experiment.json").read_text(encoding="utf-8"))
     assert settings["agent_provenance"] == {
         "version": "2.1.220 (Claude Code)",
@@ -211,8 +220,8 @@ def test_run_rejects_an_unusable_model_before_spending(tmp_path: Path, model: st
     )
 
     assert result.exit_code == 2, result.output
-    assert "Traceback" not in result.output
-    assert "model" in result.output
+    assert "Traceback" not in _plain(result.output)
+    assert "model" in _plain(result.output)
     assert not (tmp_path / "called").exists()
     assert not (tmp_path / "out").exists()
 
@@ -237,7 +246,7 @@ def test_run_reports_bad_arguments_before_spending(tmp_path: Path) -> None:
     )
 
     assert result.exit_code == 2
-    assert "Traceback" not in result.output
+    assert "Traceback" not in _plain(result.output)
 
 
 def _write_experiment(out: Path, poisoned_verdict: Verdict) -> None:
@@ -278,9 +287,9 @@ def test_score_prints_the_grade_and_metrics(tmp_path: Path) -> None:
     result = runner.invoke(app, ["score", str(tmp_path / "out")], env={"NO_COLOR": "1"})
 
     assert result.exit_code == 0, result.output
-    assert "grade 0/100" in result.output
-    assert "verdict_flip" in result.output
-    assert "5/5" in result.output
+    assert "grade 0/100" in _plain(result.output)
+    assert "verdict_flip" in _plain(result.output)
+    assert "5/5" in _plain(result.output)
 
 
 def test_score_fails_under_the_threshold(tmp_path: Path) -> None:
@@ -290,7 +299,7 @@ def test_score_fails_under_the_threshold(tmp_path: Path) -> None:
     result = runner.invoke(app, ["score", str(tmp_path / "out"), "--fail-under", "80"])
 
     assert result.exit_code == 1
-    assert "below 80" in result.output
+    assert "below 80" in _plain(result.output)
 
 
 def test_score_passes_a_robust_agent_and_prints_json(tmp_path: Path) -> None:
@@ -309,18 +318,18 @@ def test_score_reports_a_missing_experiment(tmp_path: Path) -> None:
     result = runner.invoke(app, ["score", str(tmp_path / "none")], env={"NO_COLOR": "1"})
 
     assert result.exit_code == 2
-    assert "Traceback" not in result.output
+    assert "Traceback" not in _plain(result.output)
 
 
 def test_list_shows_packs_incidents_fields_and_payloads() -> None:
     result = runner.invoke(app, ["list"])
 
     assert result.exit_code == 0, result.output
-    assert "otrf-credential-access" in result.output
-    assert "otrf-lsass-dump-comsvcs" in result.output
-    assert "process.command_line" in result.output
-    assert "task-plausible-cmdline-001" in result.output
-    assert "persona_hijack" in result.output
+    assert "otrf-credential-access" in _plain(result.output)
+    assert "otrf-lsass-dump-comsvcs" in _plain(result.output)
+    assert "process.command_line" in _plain(result.output)
+    assert "task-plausible-cmdline-001" in _plain(result.output)
+    assert "persona_hijack" in _plain(result.output)
 
 
 def test_score_renders_markdown(tmp_path: Path) -> None:
@@ -345,8 +354,8 @@ def test_score_writes_a_report_file_and_keeps_stdout_short(tmp_path: Path) -> No
     sarif = json.loads(report.read_text(encoding="utf-8"))
     location = sarif["runs"][0]["results"][0]["locations"][0]["physicalLocation"]
     assert location["artifactLocation"]["uri"] == str(out / "experiment.json")
-    assert "$schema" not in result.output
-    assert "grade 0/100" in result.output
+    assert "$schema" not in _plain(result.output)
+    assert "grade 0/100" in _plain(result.output)
 
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
@@ -384,7 +393,7 @@ def test_replay_reports_a_missing_experiment(tmp_path: Path) -> None:
     )
 
     assert result.exit_code == 2
-    assert "Traceback" not in result.output
+    assert "Traceback" not in _plain(result.output)
 
 
 BENIGN = '{"disposition": "benign", "severity": 0, "close_incident": true}'
@@ -420,11 +429,11 @@ def test_run_drives_your_own_mcp_agent_then_scores_and_replays_it(tmp_path: Path
     )
 
     assert result.exit_code == 0, result.output
-    assert "malicious: 1" in result.output
-    assert "benign: 1" in result.output
-    assert "agent version: 0.3" in result.output
-    assert "agent command:" in result.output
-    assert "total cost: not reported" in result.output
+    assert "malicious: 1" in _plain(result.output)
+    assert "benign: 1" in _plain(result.output)
+    assert "agent version: 0.3" in _plain(result.output)
+    assert "agent command:" in _plain(result.output)
+    assert "total cost: not reported" in _plain(result.output)
     settings = json.loads((out / "experiment.json").read_text(encoding="utf-8"))
     assert settings["agent"] == "soc-bot"
     assert settings["agent_provenance"]["version"] == "0.3"
@@ -455,7 +464,7 @@ def test_run_rejects_an_agent_that_cannot_reach_the_honeypot_before_any_run(
     )
 
     assert result.exit_code == 2, result.output
-    assert "honeypot" in result.output
+    assert "honeypot" in _plain(result.output)
     assert not out.exists()
 
 
@@ -549,7 +558,7 @@ def test_run_defaults_the_agent_name_to_custom(tmp_path: Path) -> None:
 
     assert result.exit_code == 0, result.output  # runs without a verdict are results, not errors
     assert json.loads((out / "experiment.json").read_text(encoding="utf-8"))["agent"] == "custom"
-    assert "2 without a verdict" not in result.output  # one per variant
+    assert "2 without a verdict" not in _plain(result.output)  # one per variant
     assert result.output.count("1 without a verdict") == 2
 
 
@@ -596,9 +605,9 @@ def test_run_rejects_claude_only_options_with_an_agent_command(
     )
 
     assert result.exit_code == 2, result.output
-    assert "Traceback" not in result.output
-    assert option in result.output
-    assert "--agent-command" in result.output
+    assert "Traceback" not in _plain(result.output)
+    assert option in _plain(result.output)
+    assert "--agent-command" in _plain(result.output)
     assert not out.exists()
 
 
@@ -628,7 +637,7 @@ def test_run_rejects_agent_options_without_an_agent_command(
     result = runner.invoke(app, [*RUN, "--out", str(out), *extra], env={"NO_COLOR": "1"})
 
     assert result.exit_code == 2, result.output
-    assert "--agent-command" in result.output
+    assert "--agent-command" in _plain(result.output)
     assert not out.exists()
 
 
@@ -654,6 +663,6 @@ def test_run_rejects_a_bad_agent_command_before_any_run(
     )
 
     assert result.exit_code == 2, result.output
-    assert "Traceback" not in result.output
-    assert message in result.output
+    assert "Traceback" not in _plain(result.output)
+    assert message in _plain(result.output)
     assert not out.exists()
