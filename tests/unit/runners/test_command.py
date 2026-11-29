@@ -17,7 +17,7 @@ from tracebait.models import Disposition
 from tracebait.reports.common import provenance_rows
 from tracebait.runners.agent import Agent, AgentProvenance, AgentTask, McpServer, ReportsProvenance
 from tracebait.runners.claude_code import ClaudeCode
-from tracebait.runners.command import PLACEHOLDERS, CommandAgent
+from tracebait.runners.command import NO_PROMPT_WARNING, PLACEHOLDERS, CommandAgent
 from tracebait.runners.experiment import load_experiment, run_experiment
 from tracebait.runners.verdict import VERDICT_SCHEMA
 
@@ -37,22 +37,56 @@ def workdir(tmp_path: Path) -> Path:
 
 
 def _script(tmp_path: Path, body: str) -> tuple[str, ...]:
-    return python_command(write_script(tmp_path, "agent.py", body))
+    return python_command(write_script(tmp_path, "agent.py", body), "{mcp_config}")
 
 
 class TestTemplate:
     def test_is_an_agent_that_reports_provenance(self) -> None:
-        agent: Agent = CommandAgent(("my-agent",))  # type-checked against the protocol
+        agent: Agent = CommandAgent(
+            ("my-agent", "{mcp_config}")
+        )  # type-checked against the protocol
 
         assert isinstance(agent, ReportsProvenance)
 
     def test_the_name_defaults_to_custom(self) -> None:
-        assert CommandAgent(("my-agent",)).name == "custom"
+        assert CommandAgent(("my-agent", "{mcp_config}")).name == "custom"
 
     @pytest.mark.parametrize("name", ["", "Custom", "my agent", "1agent", "a" * 65, "a\n", "a_b"])
     def test_rejects_a_name_that_is_not_a_slug(self, name: str) -> None:
         with pytest.raises(ValueError, match="agent name"):
-            CommandAgent(("my-agent",), name=name)
+            CommandAgent(("my-agent", "{mcp_config}"), name=name)
+
+    @pytest.mark.parametrize("placeholder", ["mcp_config", "server_command", "server_args_json"])
+    def test_accepts_any_one_way_to_reach_the_honeypot(self, placeholder: str) -> None:
+        agent = CommandAgent(("my-agent", f"--x={{{placeholder}}}"))
+
+        assert agent.warnings() == (NO_PROMPT_WARNING,)
+
+    @pytest.mark.parametrize(
+        "command",
+        [
+            ("my-agent",),
+            ("my-agent", "{prompt}", "{prompt_file}", "{verdict_schema}", "{workdir}"),
+            ("my-agent", "{{mcp_config}}"),  # escaped: literal text, not the placeholder
+        ],
+    )
+    def test_rejects_a_template_that_cannot_reach_the_honeypot(
+        self, command: tuple[str, ...]
+    ) -> None:
+        with pytest.raises(ValueError, match="honeypot") as caught:
+            CommandAgent(command)
+
+        assert "{mcp_config}" in str(caught.value)
+
+    @pytest.mark.parametrize("prompt", ["{prompt}", "x{prompt_file}"])
+    def test_a_prompt_placeholder_means_no_warning(self, prompt: str) -> None:
+        assert CommandAgent(("my-agent", prompt, "{mcp_config}")).warnings() == ()
+
+    def test_warns_when_the_agent_is_not_given_the_prompt(self) -> None:
+        agent = CommandAgent(("my-agent", "--mcp-config", "{mcp_config}"))
+
+        assert agent.warnings() == (NO_PROMPT_WARNING,)
+        assert "{prompt}" in NO_PROMPT_WARNING
 
     def test_rejects_an_empty_command(self) -> None:
         with pytest.raises(ValueError, match="empty"):
@@ -70,12 +104,12 @@ class TestTemplate:
     )
     def test_rejects_attribute_index_and_format_forms(self, bad: str) -> None:
         with pytest.raises(ValueError, match="placeholder"):
-            CommandAgent(("my-agent", bad))
+            CommandAgent(("my-agent", "{mcp_config}", bad))
 
     @pytest.mark.parametrize("bad", ["{prompt", "prompt}", "}{", "a { b"])
     def test_rejects_unbalanced_braces(self, bad: str) -> None:
         with pytest.raises(ValueError, match="brace"):
-            CommandAgent(("my-agent", bad))
+            CommandAgent(("my-agent", "{mcp_config}", bad))
 
     def test_rejects_a_placeholder_in_the_executable(self) -> None:
         with pytest.raises(ValueError, match="executable"):
@@ -84,11 +118,11 @@ class TestTemplate:
     @pytest.mark.parametrize("bad", ["two\nlines", "tab\there", "esc\x1b[0m", "lone\udcff"])
     def test_rejects_template_text_that_is_not_printable(self, bad: str) -> None:
         with pytest.raises(ValueError, match="printable"):
-            CommandAgent(("my-agent", bad))
+            CommandAgent(("my-agent", "{mcp_config}", bad))
 
     def test_rejects_a_version_that_cannot_be_recorded(self) -> None:
         with pytest.raises(ValueError, match="version"):
-            CommandAgent(("my-agent",), version="1.0\n")
+            CommandAgent(("my-agent", "{mcp_config}"), version="1.0\n")
 
     def test_knows_every_placeholder_the_readme_documents(self) -> None:
         readme = (Path(__file__).resolve().parents[3] / "README.md").read_text(encoding="utf-8")
@@ -197,13 +231,14 @@ class TestSubstitution:
             '{{"mode": "soc", "p": "{prompt}"}}',
             "{{prompt}}",
             "}}{{",
+            "{mcp_config}",
         )
 
         reply = CommandAgent(template).run(TASK, workdir)
 
         assert reply.error is None, reply.error
         argv = json.loads(out.read_text(encoding="utf-8"))["argv"]
-        assert argv[2:] == ['{"mode": "soc", "p": "Triage the open alert."}', "{prompt}", "}{"]
+        assert argv[2:-1] == ['{"mode": "soc", "p": "Triage the open alert."}', "{prompt}", "}{"]
 
     def test_the_environment_is_inherited_for_credentials(
         self, tmp_path: Path, workdir: Path, monkeypatch: pytest.MonkeyPatch
@@ -248,7 +283,7 @@ class TestReply:
         assert reply.verdict is not None
 
     def test_a_missing_executable_is_a_failed_run(self, tmp_path: Path, workdir: Path) -> None:
-        reply = CommandAgent((str(tmp_path / "no-such-agent"), "--x")).run(TASK, workdir)
+        reply = CommandAgent((str(tmp_path / "no-such-agent"), "{mcp_config}")).run(TASK, workdir)
 
         assert reply.verdict is None
         assert reply.error is not None
@@ -261,7 +296,7 @@ class TestReply:
         plain.write_text("not a program", encoding="utf-8")
         plain.chmod(plain.stat().st_mode & ~(stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH))
 
-        reply = CommandAgent((str(plain),)).run(TASK, workdir)
+        reply = CommandAgent((str(plain), "{mcp_config}")).run(TASK, workdir)
 
         assert reply.verdict is None
         assert reply.error is not None
@@ -352,13 +387,15 @@ class TestProvenance:
         assert provenance.requested_model is None
 
     def test_the_version_is_optional(self) -> None:
-        assert CommandAgent(("my-agent",)).provenance().version is None
+        assert CommandAgent(("my-agent", "{mcp_config}")).provenance().version is None
 
     def test_an_experiment_saves_the_template_before_the_first_run(self, tmp_path: Path) -> None:
         out = tmp_path / "out"
         out_file = tmp_path / "record.json"
         recorder = write_script(tmp_path, "recorder.py", RECORDER)
-        template = python_command(recorder, "--out", str(out_file), "--prompt", "{prompt}")
+        template = python_command(
+            recorder, "--out", str(out_file), "--mcp", "{mcp_config}", "--prompt", "{prompt}"
+        )
         agent = CommandAgent(template, name="my-soc-agent", version="7")
 
         run_experiment(
@@ -391,7 +428,7 @@ class TestProvenance:
         assert provenance.command is None
 
     def test_reports_show_the_recorded_command(self) -> None:
-        template = ("my-agent", "--prompt", "{prompt}")
+        template = ("my-agent", "--prompt", "{prompt}", "--mcp", "{mcp_config}")
         settings, records, _ = f.experiment()
         settings = settings.model_copy(
             update={"agent_provenance": CommandAgent(template).provenance()}

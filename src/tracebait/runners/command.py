@@ -41,6 +41,13 @@ PLACEHOLDERS = (
     "verdict_schema",
     "workdir",
 )
+# At least one is needed, or the agent has no way to find the honeypot and every run is wasted.
+HONEYPOT_PLACEHOLDERS = ("mcp_config", "server_command", "server_args_json")
+PROMPT_PLACEHOLDERS = ("prompt", "prompt_file")
+NO_PROMPT_WARNING = (
+    "the agent command has no {prompt} or {prompt_file}, so the agent is not given the task;"
+    " continuing in case it has its own built-in task"
+)
 DEFAULT_NAME = "custom"
 _NAME = re.compile(r"[a-z][a-z0-9-]{0,63}")
 PROMPT_NAME = "prompt.txt"
@@ -98,6 +105,12 @@ class CommandAgent:
             _parse(element)
         if any(field for _, field in _parse(self.command[0])):
             raise ValueError("the executable (first element) cannot contain a placeholder")
+        if not self._uses(HONEYPOT_PLACEHOLDERS):
+            raise ValueError(
+                "the agent command gives the agent no way to reach the honeypot; include "
+                + ", ".join(f"{{{name}}}" for name in HONEYPOT_PLACEHOLDERS)
+                + " (at least one)"
+            )
         try:
             AgentProvenance(version=self.version)
         except ValidationError:
@@ -112,6 +125,13 @@ class CommandAgent:
                 f"{MAX_COMMAND_ARG_CHARS} printable characters (no line breaks or tabs; put a "
                 "long program in a script file)"
             ) from None
+
+    def _uses(self, names: tuple[str, ...]) -> bool:
+        return any(field in names for element in self.command for _, field in _parse(element))
+
+    def warnings(self) -> tuple[str, ...]:
+        """Things worth telling the user before any run starts; none stop the run."""
+        return () if self._uses(PROMPT_PLACEHOLDERS) else (NO_PROMPT_WARNING,)
 
     def provenance(self) -> AgentProvenance:
         """The command template (placeholders unfilled) and the user's version string."""

@@ -357,6 +357,10 @@ Exit code 0 means it finished; anything else is recorded as a failed run.
 | `{verdict_schema}` | path to a JSON Schema file for the verdict |
 | `{workdir}` | the empty working directory the program starts in |
 
+The command must use at least one of `{mcp_config}`, `{server_command}` or
+`{server_args_json}`, or the agent could not reach the honeypot; without `{prompt}` or
+`{prompt_file}` the run goes ahead with a warning on stderr.
+
 Write `{{` and `}}` for literal braces, for example `--config '{{"mode": "soc"}}'`. An
 unknown placeholder, an unbalanced brace or a bad `--agent-name` makes the command exit
 with code 2 before any run starts. Option names that only apply to Claude Code (`--model`,

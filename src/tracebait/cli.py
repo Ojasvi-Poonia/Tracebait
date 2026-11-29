@@ -152,6 +152,8 @@ def run(
     else:
         _reject_set(ctx, CLAUDE_ONLY_OPTIONS, "applies to Claude Code, not to --agent-command")
         agent = _command_agent(agent_command, agent_name, agent_version)
+        for warning in agent.warnings():
+            typer.echo(f"warning: {warning}", err=True)
     try:
         records = run_experiment(
             agent,
