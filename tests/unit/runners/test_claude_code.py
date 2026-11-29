@@ -103,6 +103,33 @@ class TestParseOutput:
         assert reply.error.startswith("no valid verdict: ")
         assert reply.cost_usd == 0.2
 
+    @pytest.mark.parametrize("stdout", ["9" * 5000, "[" * 100_000, '{"a": ' + "9" * 5000 + "}"])
+    def test_output_the_json_parser_cannot_handle_is_a_failed_run(self, stdout: str) -> None:
+        reply = parse_output(stdout)
+
+        assert reply.verdict is None
+        assert reply.error is not None
+        assert reply.error.startswith("output is not JSON")
+
+    @pytest.mark.parametrize(
+        "cost", ["1" + "0" * 400, "1e400", "Infinity", "-1", "NaN", '"1.5"', "true"]
+    )
+    def test_an_unusable_cost_is_dropped_not_fatal(self, cost: str) -> None:
+        stdout = f'{{"total_cost_usd": {cost}, "structured_output": {json.dumps(VERDICT)}}}'
+
+        reply = parse_output(stdout)
+
+        assert reply.cost_usd is None
+        assert reply.verdict is not None
+
+    def test_a_result_text_of_huge_numbers_is_no_valid_verdict(self) -> None:
+        text = 'x {"a": ' + "9" * 5000 + "}"
+
+        reply = parse_output(json.dumps({"is_error": False, "result": text}))
+
+        assert reply.error is not None
+        assert reply.error.startswith("no valid verdict: ")
+
     def test_reports_output_that_is_not_json(self) -> None:
         assert parse_output("Segmentation fault").error is not None
 
