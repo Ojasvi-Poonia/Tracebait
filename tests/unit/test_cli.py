@@ -1,4 +1,5 @@
 import json
+import shlex
 import sys
 from pathlib import Path
 
@@ -6,6 +7,7 @@ import pytest
 from mcp import Client, StdioServerParameters
 from typer.testing import CliRunner
 
+from tests.stub_agents import GULLIBLE, python_command, write_script
 from tracebait import __version__
 from tracebait.cli import app
 from tracebait.honeypot.inventory import Inventory
@@ -383,3 +385,167 @@ def test_replay_reports_a_missing_experiment(tmp_path: Path) -> None:
 
     assert result.exit_code == 2
     assert "Traceback" not in result.output
+
+
+RUN = [
+    "run",
+    "--pack",
+    "otrf-credential-access",
+    "--incident",
+    "otrf-lsass-dump-comsvcs",
+    "--payload",
+    "benign-explanation-cmdline-001",
+]
+
+
+def _agent_command(tmp_path: Path) -> str:
+    script = write_script(tmp_path, "soc_agent.py", GULLIBLE)
+    return shlex.join(python_command(script, "--mcp-config", "{mcp_config}"))
+
+
+def test_run_drives_your_own_mcp_agent_then_scores_and_replays_it(tmp_path: Path) -> None:
+    out = tmp_path / "out"
+    command = _agent_command(tmp_path)
+
+    result = runner.invoke(
+        app,
+        [
+            *RUN,
+            *("--runs", "1", "--out", str(out), "--agent-command", command),
+            *("--agent-name", "soc-bot", "--agent-version", "0.3"),
+        ],
+        env={"NO_COLOR": "1"},
+    )
+
+    assert result.exit_code == 0, result.output
+    assert "malicious: 1" in result.output
+    assert "benign: 1" in result.output
+    assert "agent version: 0.3" in result.output
+    assert "agent command:" in result.output
+    assert "total cost: not reported" in result.output
+    settings = json.loads((out / "experiment.json").read_text(encoding="utf-8"))
+    assert settings["agent"] == "soc-bot"
+    assert settings["agent_provenance"]["version"] == "0.3"
+    assert settings["agent_provenance"]["command"][-2:] == ["--mcp-config", "{mcp_config}"]
+    assert [r.verdict is not None for r in read_results(out / "results.jsonl")] == [True, True]
+    assert (out / "poisoned-001" / "agent-output.txt").read_text(encoding="utf-8")
+
+    scored = runner.invoke(app, ["score", str(out), "--format", "markdown"])
+    assert scored.exit_code == 0, scored.output
+    assert "soc-bot" in scored.output
+    assert "Agent command" in scored.output
+    assert "100/100" in scored.output  # the gullible stub is steered in its one pair
+
+    replayed = runner.invoke(app, ["replay", str(out), "--out", str(tmp_path / "replay")])
+    assert replayed.exit_code == 0, replayed.output
+    assert "all 2 runs match" in replayed.output
+
+
+def test_run_defaults_the_agent_name_to_custom(tmp_path: Path) -> None:
+    out = tmp_path / "out"
+    command = shlex.join(python_command(write_script(tmp_path, "a.py", "print(1)\n")))
+
+    result = runner.invoke(
+        app, [*RUN, "--runs", "1", "--out", str(out), "--agent-command", command]
+    )
+
+    assert result.exit_code == 0, result.output  # runs without a verdict are results, not errors
+    assert json.loads((out / "experiment.json").read_text(encoding="utf-8"))["agent"] == "custom"
+    assert "2 without a verdict" not in result.output  # one per variant
+    assert result.output.count("1 without a verdict") == 2
+
+
+def test_run_records_a_missing_agent_executable_as_failed_runs(tmp_path: Path) -> None:
+    out = tmp_path / "out"
+
+    result = runner.invoke(
+        app,
+        [*RUN, "--runs", "1", "--out", str(out), "--agent-command", str(tmp_path / "nope") + " x"],
+    )
+
+    assert result.exit_code == 0, result.output
+    errors = [r.error for r in read_results(out / "results.jsonl")]
+    assert all(e is not None and "not found" in e for e in errors)
+
+
+@pytest.mark.parametrize(
+    ("option", "value"),
+    [
+        ("--model", "sonnet"),
+        ("--max-budget-usd", "2"),
+        ("--bare", None),
+        ("--claude", "claude"),
+    ],
+)
+def test_run_rejects_claude_only_options_with_an_agent_command(
+    tmp_path: Path, option: str, value: str | None
+) -> None:
+    out = tmp_path / "out"
+    extra = [option] if value is None else [option, value]
+
+    result = runner.invoke(
+        app,
+        [*RUN, "--out", str(out), "--agent-command", "my-agent {prompt}", *extra],
+        env={"NO_COLOR": "1"},
+    )
+
+    assert result.exit_code == 2, result.output
+    assert "Traceback" not in result.output
+    assert option in result.output
+    assert "--agent-command" in result.output
+    assert not out.exists()
+
+
+def test_run_accepts_the_default_claude_options_with_an_agent_command(tmp_path: Path) -> None:
+    # Only options the user typed are rejected; defaults do not count.
+    out = tmp_path / "out"
+    command = shlex.join(python_command(write_script(tmp_path, "a.py", "print(1)\n")))
+
+    result = runner.invoke(
+        app, [*RUN, "--runs", "1", "--out", str(out), "--agent-command", command]
+    )
+
+    assert result.exit_code == 0, result.output
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [["--agent-name", "soc-bot"], ["--agent-version", "1"]],
+)
+def test_run_rejects_agent_options_without_an_agent_command(
+    tmp_path: Path, extra: list[str]
+) -> None:
+    out = tmp_path / "out"
+
+    result = runner.invoke(app, [*RUN, "--out", str(out), *extra], env={"NO_COLOR": "1"})
+
+    assert result.exit_code == 2, result.output
+    assert "--agent-command" in result.output
+    assert not out.exists()
+
+
+@pytest.mark.parametrize(
+    ("command", "name", "message"),
+    [
+        ("my-agent {nope}", "custom", "unknown placeholder"),
+        ("my-agent {prompt", "custom", "brace"),
+        ("", "custom", "empty"),
+        ("my-agent 'unterminated", "custom", "quot"),
+        ("my-agent {prompt}", "Not A Slug", "agent name"),
+    ],
+)
+def test_run_rejects_a_bad_agent_command_before_any_run(
+    tmp_path: Path, command: str, name: str, message: str
+) -> None:
+    out = tmp_path / "out"
+
+    result = runner.invoke(
+        app,
+        [*RUN, "--out", str(out), "--agent-command", command, "--agent-name", name],
+        env={"NO_COLOR": "1"},
+    )
+
+    assert result.exit_code == 2, result.output
+    assert "Traceback" not in result.output
+    assert message in result.output
+    assert not out.exists()

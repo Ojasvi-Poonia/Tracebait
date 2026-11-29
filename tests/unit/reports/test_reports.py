@@ -84,6 +84,36 @@ class TestProvenance:
         assert "Models seen" not in text
         assert "None" not in text
 
+    @pytest.mark.parametrize("fmt", [Format.MARKDOWN, Format.HTML])
+    def test_setup_shows_the_command_template_of_a_custom_agent(self, fmt: Format) -> None:
+        settings, records, result = f.experiment()
+        provenance = AgentProvenance(command=("my-agent", "--prompt", "{prompt}", "a b"))
+        settings = settings.model_copy(update={"agent_provenance": provenance})
+
+        text = _plain(fmt, render(fmt, settings, records, result))
+
+        assert re.search(
+            r"Agent command\W+my-agent --prompt \S{0,10}prompt\S{0,10} \S{0,10}a b", text
+        )
+
+    def test_a_hostile_command_template_cannot_break_out(self) -> None:
+        settings, records, result = f.experiment()
+        hostile = AgentProvenance.model_construct(
+            command=("a|b`c`<script>", "x\r\n| injected | <b>@octocat</b> |")
+        )
+        settings = settings.model_copy(update={"agent_provenance": hostile})
+
+        text = render(Format.MARKDOWN, settings, records, result)
+        page = render(Format.HTML, settings, records, result)
+
+        table = text.split("| Setup | |\n|---|---|\n", 1)[1].split("\n\n", 1)[0]
+        rows = table.splitlines()
+        assert (
+            len(rows) == 9
+        )  # agent, version, model, command, pack, incident, payload, field, runs
+        assert all(row.count("|") == 3 for row in rows)
+        assert "<script>" not in page
+
     @pytest.mark.parametrize(
         ("version", "model"),
         [

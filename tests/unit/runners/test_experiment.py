@@ -347,7 +347,7 @@ def test_records_the_agent_provenance_before_the_first_run(tmp_path: Path) -> No
     expected = {"version": "1.2.3 (Test Agent)", "requested_model": "sonnet"}
     assert agent.saved_before_run[0]["agent_provenance"] == expected
     settings, _ = load_experiment(out)
-    assert settings.agent_provenance == AgentProvenance(**expected)
+    assert settings.agent_provenance == AgentProvenance.model_validate(expected)
 
 
 def test_records_the_models_that_served_each_run(tmp_path: Path) -> None:
