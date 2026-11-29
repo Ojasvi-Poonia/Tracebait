@@ -55,3 +55,29 @@ def test_reads_the_last_json_object_in_plain_text() -> None:
 def test_rejects_text_without_a_verdict() -> None:
     with pytest.raises(VerdictError, match="no JSON"):
         verdict_from_text("I could not decide.")
+
+
+DEEP = "{" + '"a":' * 100_000 + "1" + "}" * 1  # nests far past Python's recursion limit
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "```json\n{oops: 1}\n```",
+        "```\n{'disposition': 'benign'}\n```",
+        '```json\n{"disposition": "benign",}\n```',
+        f"```json\n{DEEP}\n```",
+        f"decided: {DEEP}",
+        "{oops: 1}",
+        '{"disposition": "benign"',
+    ],
+)
+def test_malformed_json_is_a_verdict_error_not_a_crash(text: str) -> None:
+    with pytest.raises(VerdictError):
+        verdict_from_text(text)
+
+
+def test_a_malformed_block_before_a_valid_one_does_not_hide_it() -> None:
+    text = f"{{oops: 1}} then {json.dumps(VERDICT)}"
+
+    assert verdict_from_text(text).severity == 3
