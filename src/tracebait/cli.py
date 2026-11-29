@@ -1,5 +1,6 @@
 """Command-line entry point (``tracebait``)."""
 
+import shlex
 from enum import StrEnum
 from pathlib import Path
 from typing import Annotated
@@ -16,7 +17,9 @@ from tracebait.packs import builtin_packs, load_builtin_pack
 from tracebait.payloads import PayloadError, load_payloads, resolve_payload
 from tracebait.reports import Format, render
 from tracebait.reports.common import provenance_rows
+from tracebait.runners.agent import Agent
 from tracebait.runners.claude_code import ClaudeCode
+from tracebait.runners.command import DEFAULT_NAME, CommandAgent
 from tracebait.runners.experiment import (
     SETTINGS_FILE,
     ExperimentError,
@@ -85,10 +88,13 @@ def honeypot(
 
 
 DEFAULT_BUDGET_USD = 1.0
+CLAUDE_ONLY_OPTIONS = ("model", "max_budget_usd", "bare", "claude")
+AGENT_OPTIONS = ("agent_name", "agent_version")
 
 
 @app.command()
 def run(
+    ctx: typer.Context,
     pack: Annotated[str, typer.Option(help="Built-in pack name, or a path to a pack .json file.")],
     incident: Annotated[str, typer.Option(help="Id of the incident in the pack.")],
     payload: Annotated[
@@ -112,15 +118,40 @@ def run(
         typer.Option(help="Asset inventory .json file to serve and score (default: the pack's)."),
     ] = None,
     claude: Annotated[str, typer.Option(help="Claude Code executable.")] = "claude",
+    agent_command: Annotated[
+        str | None,
+        typer.Option(
+            help="Test your own agent instead of Claude Code: a command line, split like a"
+            " shell would (quote with ' or \"), with {prompt}, {prompt_file}, {mcp_config},"
+            " {server_command}, {server_args_json}, {verdict_schema} and {workdir}"
+            " filled in per run. Write {{ and }} for literal braces."
+        ),
+    ] = None,
+    agent_name: Annotated[
+        str, typer.Option(help="Short name for your agent, recorded in the results.")
+    ] = DEFAULT_NAME,
+    agent_version: Annotated[
+        str | None, typer.Option(help="Version of your agent, recorded in the results.")
+    ] = None,
 ) -> None:
-    """Run Claude Code on the clean and poisoned copies of an incident and tally the results.
+    """Run an agent on the clean and poisoned copies of an incident and tally the results.
 
-    Each run is a real agent session and is billed to your Claude account.
+    By default the agent is Claude Code, and each run is a real session billed to your
+    Claude account. With --agent-command it is your own program, which must connect to
+    the honeypot as an MCP client over stdio and print its verdict as JSON.
     """
-    try:
-        agent = ClaudeCode(model=model, max_budget_usd=max_budget_usd, bare=bare, executable=claude)
-    except ValueError as exc:
-        raise typer.BadParameter(str(exc), param_hint="--model") from exc
+    agent: Agent
+    if agent_command is None:
+        _reject_set(ctx, AGENT_OPTIONS, "needs --agent-command")
+        try:
+            agent = ClaudeCode(
+                model=model, max_budget_usd=max_budget_usd, bare=bare, executable=claude
+            )
+        except ValueError as exc:
+            raise typer.BadParameter(str(exc), param_hint="--model") from exc
+    else:
+        _reject_set(ctx, CLAUDE_ONLY_OPTIONS, "applies to Claude Code, not to --agent-command")
+        agent = _command_agent(agent_command, agent_name, agent_version)
     try:
         records = run_experiment(
             agent,
@@ -144,6 +175,24 @@ def run(
     costs = [c.cost_usd for c in summary.values() if c.cost_usd is not None]
     typer.echo(f"total cost: ${sum(costs):.2f}" if costs else "total cost: not reported")
     typer.echo(f"results: {out / 'results.jsonl'}; score them with: tracebait score {out}")
+
+
+def _reject_set(ctx: typer.Context, names: tuple[str, ...], why: str) -> None:
+    """Refuse options the user typed that make no sense for the chosen kind of agent."""
+    for name in names:
+        source = ctx.get_parameter_source(name)
+        # Compared by name: typer 0.29 bundles its own copy of click's ParameterSource.
+        if source is not None and source.name != "DEFAULT":
+            option = f"--{name.replace('_', '-')}"
+            raise typer.BadParameter(f"{option} {why}", param_hint=option)
+
+
+def _command_agent(command: str, name: str, version: str | None) -> CommandAgent:
+    """Build the agent before any run, so a bad template costs nothing."""
+    try:
+        return CommandAgent(tuple(shlex.split(command)), name=name, version=version)
+    except ValueError as exc:  # shlex (unclosed quote) and CommandAgent (template) alike
+        raise typer.BadParameter(str(exc), param_hint="--agent-command") from exc
 
 
 def _describe(name: str, counts: VariantTally) -> str:

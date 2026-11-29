@@ -1,5 +1,6 @@
 """Facts every report shows, computed once."""
 
+import shlex
 from typing import NamedTuple
 
 from tracebait.runners.experiment import ExperimentSettings, RunRecord, Variant, tally
@@ -41,6 +42,8 @@ def provenance_rows(settings: ExperimentSettings, records: tuple[RunRecord, ...]
     if provenance is not None:
         rows.append(Setup("Agent version", provenance.version or "unknown"))
         rows.append(Setup("Model requested", provenance.requested_model or "default"))
+        if provenance.command is not None:
+            rows.append(Setup("Agent command", shlex.join(provenance.command)))
     models = sorted({model for record in records for model in record.models})
     if models:
         rows.append(Setup("Models seen", ", ".join(models)))

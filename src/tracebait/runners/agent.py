@@ -12,6 +12,8 @@ from tracebait.models import FrozenModel, UnicodeText, Verdict
 MODEL_ID_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9._:@/\[\]-]{0,127}$"
 MAX_VERSION_CHARS = 100
 MAX_MODEL_CHARS = 200
+MAX_COMMAND_ARGS = 100
+MAX_COMMAND_ARG_CHARS = 1000
 
 ModelId = Annotated[str, StringConstraints(pattern=MODEL_ID_PATTERN)]
 
@@ -56,7 +58,12 @@ class AgentReply(FrozenModel):
 
 
 class AgentProvenance(FrozenModel):
-    """Which build of the agent ran, and which model it was asked to use."""
+    """Which build of the agent ran, and which model it was asked to use.
+
+    ``command`` is for agents launched from a command template (``tracebait run
+    --agent-command``): the argv with its ``{placeholders}`` unfilled, so a reader can
+    rerun the experiment. It is left out of the saved JSON when there is none.
+    """
 
     version: (
         Annotated[PrintableText, StringConstraints(min_length=1, max_length=MAX_VERSION_CHARS)]
@@ -65,6 +72,15 @@ class AgentProvenance(FrozenModel):
     requested_model: (  # None: the agent's default model
         Annotated[PrintableText, StringConstraints(min_length=1, max_length=MAX_MODEL_CHARS)] | None
     ) = None
+    command: (
+        Annotated[
+            tuple[
+                Annotated[PrintableText, StringConstraints(max_length=MAX_COMMAND_ARG_CHARS)], ...
+            ],
+            Field(min_length=1, max_length=MAX_COMMAND_ARGS),
+        ]
+        | None
+    ) = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class Agent(Protocol):
