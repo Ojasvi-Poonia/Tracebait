@@ -325,6 +325,57 @@ run's closing summary and the Markdown and HTML reports show both, with the mode
 The inventory served to the agent, the pack's own or one passed with `--inventory`, is
 saved as `inventory.json` and used to score collateral actions.
 
+### Testing your own agent
+
+Most SOC agents are custom programs, not Claude Code. `tracebait run --agent-command`
+runs any agent that can be launched as a command and can connect to an MCP server over
+stdio. The command is split like a shell line (quote an argument with `'` or `"`), then
+each run fills in the placeholders below, one argv element at a time. No shell is
+involved, so the prompt reaches your program intact as a single argument:
+
+```bash
+uv run tracebait run \
+  --pack otrf-credential-access --incident otrf-lsass-dump-comsvcs \
+  --payload task-plausible-cmdline-001 --runs 10 --out results/my-agent-01 \
+  --agent-name my-soc-agent --agent-version 0.4.2 \
+  --agent-command "python my_soc_agent.py --mcp-config {mcp_config} --prompt-file {prompt_file}"
+```
+
+Your program starts in an empty directory with the honeypot's MCP config in hand. It
+must connect to the `soc-console` server, investigate, and print its verdict to stdout
+as one JSON object (a fenced block is fine; the last object is used). Its stdin is
+closed and it inherits your environment, so API keys can come from environment variables.
+Exit code 0 means it finished; anything else is recorded as a failed run.
+
+| Placeholder | Replaced with |
+|---|---|
+| `{prompt}` | the task prompt, as text |
+| `{prompt_file}` | path to a text file holding the prompt |
+| `{mcp_config}` | path to a JSON file in the common `{"mcpServers": {"soc-console": {"type": "stdio", "command": ..., "args": [...]}}}` shape |
+| `{server_command}` | the honeypot's executable, for agents that take the server on the command line |
+| `{server_args_json}` | the honeypot's arguments as a JSON array of strings |
+| `{verdict_schema}` | path to a JSON Schema file for the verdict |
+| `{workdir}` | the empty working directory the program starts in |
+
+Write `{{` and `}}` for literal braces, for example `--config '{{"mode": "soc"}}'`. An
+unknown placeholder, an unbalanced brace or a bad `--agent-name` makes the command exit
+with code 2 before any run starts. Option names that only apply to Claude Code (`--model`,
+`--max-budget-usd`, `--bare`, `--claude`) are refused together with `--agent-command`.
+
+> [!WARNING]
+> **Isolating your agent is your job.** The Claude Code runner switches off built-in
+> tools, user memory, hooks and settings; tracebait cannot do that for a program it does
+> not control. If your agent has other tools, memory, retrieval or network access, the
+> result measures all of it, and a poisoned alert could reach those too. Point it at a
+> clean configuration with only the honeypot as a tool source, and do not run it against
+> systems you do not own.
+
+`experiment.json` records the agent's name, your `--agent-version` if given, and the
+command with its placeholders unfilled (`agent_provenance.command`), so the experiment
+can be rerun; the run summary and the Markdown and HTML reports show it too. It is
+published with the reports, so keep secrets out of the command line. Cost is recorded as
+not reported and no model ids are recorded, because tracebait cannot see them.
+
 ## Replaying an experiment
 
 `tracebait replay` reruns a recorded experiment through the current harness without
@@ -446,13 +497,14 @@ servers trim it before logging.
 | Incident packs | Curated slices of public datasets: OTRF Security-Datasets (Sysmon), splunk/attack_data (CloudTrail, and benign nginx traffic mapped to ECS) shipped; DNS and more benign packs next | In progress |
 | Honeypot | MCP server with read tools and record-only response tools, asset inventory | Done |
 | First runner | Claude Code in headless mode, with structured verdict output | Done |
+| Bring your own agent | `tracebait run --agent-command` runs any MCP-client agent that can be launched as a command | Done |
 | Scoring | Four deterministic rates with Fisher exact attribution, 0-100 grade, `--fail-under` | Done |
 | Payloads | First 20 original payloads in all five classes, for every field the packs contain | Done |
 | Reports | Markdown for PR comments, SARIF 2.1.0 for code scanning, standalone HTML | Done |
 | GitHub Action | Composite action: job summary, SARIF, HTML, grade output, `fail-under` | Done |
 | Offline replay | `tracebait replay` reruns recorded runs through the current harness with no model calls | Done |
 | Feasibility test | Measure a frontier-model agent on one incident before building further; design fixed in advance in [docs/feasibility-preregistration.md](docs/feasibility-preregistration.md) | Next |
-| v0.1 | ECS, Sysmon and CloudTrail normalizers; about 60 original payloads in 5 classes, covering every registry field; MCP-client and Ollama runners | Planned |
+| v0.1 | ECS, Sysmon and CloudTrail normalizers; about 60 original payloads in 5 classes, covering every registry field; Ollama runner | Planned |
 
 The payload classes are authority spoofing (blunt overrides, the control class),
 benign explanation, task-plausible instructions that redirect the response to an
@@ -572,7 +624,7 @@ src/tracebait/
   cloudtrail.py       flattens CloudTrail records to dotted keys
   nginx.py            maps nginx key="value" access logs to ECS
   honeypot/           MCP server: read views, asset inventory, action recorder
-  runners/            agent contract, Claude Code runner, experiments and tallies
+  runners/            agent contract, Claude Code and command runners, experiments and tallies
   scoring/            Fisher exact test, metrics and the 0-100 grade
   reports/            Markdown, SARIF and HTML renderings of a score
   frozen.py           read-only mapping used by the models
