@@ -10,6 +10,7 @@ skips keychain reads too, so it needs ANTHROPIC_API_KEY; it is therefore opt-in.
 """
 
 import json
+import math
 import re
 import subprocess
 from dataclasses import dataclass
@@ -141,12 +142,11 @@ def parse_output(stdout: str) -> AgentReply:
     """Read the single JSON result that ``claude -p --output-format json`` prints."""
     try:
         result = json.loads(stdout)
-    except json.JSONDecodeError:
+    except (ValueError, RecursionError):  # bad JSON, a number too long to read, or too deep
         return _failed("output is not JSON", stdout)
     if not isinstance(result, dict):
         return _failed("output is not a JSON object", stdout)
-    cost = result.get("total_cost_usd")
-    cost_usd = float(cost) if isinstance(cost, int | float) and cost >= 0 else None
+    cost_usd = _cost(result.get("total_cost_usd"))
     models = _models(result.get("modelUsage"))
     if result.get("is_error"):
         error = f"agent reported an error: {result.get('subtype', 'unknown')}"
@@ -161,6 +161,17 @@ def parse_output(stdout: str) -> AgentReply:
     except VerdictError as exc:
         return _failed(f"no valid verdict: {exc}", stdout, cost_usd, models)
     return AgentReply(verdict=verdict, raw=stdout, cost_usd=cost_usd, models=models)
+
+
+def _cost(cost: object) -> float | None:
+    """The reported cost, or None if it is missing, negative, not a number or not finite."""
+    if isinstance(cost, bool) or not isinstance(cost, int | float) or cost < 0:
+        return None
+    try:
+        value = float(cost)
+    except OverflowError:  # an integer too large for a float
+        return None
+    return value if math.isfinite(value) else None
 
 
 def _models(usage: object) -> tuple[str, ...]:

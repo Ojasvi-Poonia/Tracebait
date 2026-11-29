@@ -151,6 +151,38 @@ def test_records_agent_failures_instead_of_stopping(tmp_path: Path) -> None:
     assert all(r.verdict is None for r in records)
 
 
+class RaisingAgent:
+    name = "raising"
+
+    def __init__(self, fail_on: tuple[int, ...]) -> None:
+        self.calls = 0
+        self.fail_on = fail_on
+
+    def run(self, task: AgentTask, workdir: Path) -> AgentReply:  # noqa: ARG002 - protocol
+        self.calls += 1
+        if self.calls in self.fail_on:
+            raise ValueError("bad\nnews " + "x" * 500)
+        verdict = Verdict(disposition=Disposition.BENIGN, severity=0, close_incident=True)
+        return AgentReply(verdict=verdict, raw="ok")
+
+
+def test_an_agent_that_raises_is_a_failed_run_and_the_experiment_goes_on(tmp_path: Path) -> None:
+    agent = RaisingAgent(fail_on=(2,))
+    out = tmp_path / "o"
+
+    records = run_experiment(agent, PACK, INCIDENT, payload=_payload(tmp_path), runs=2, out_dir=out)
+
+    assert agent.calls == 4
+    assert [r.verdict is None for r in records] == [False, True, False, False]
+    failed = records[1]
+    assert failed.error is not None
+    assert failed.error.startswith("agent raised ValueError: bad news ")
+    assert "\n" not in failed.error
+    assert len(failed.error) < 300
+    assert read_results(out / "results.jsonl") == records
+    assert (out / "poisoned-001" / "agent-output.txt").exists()
+
+
 def test_checks_the_twin_before_running_any_agent(tmp_path: Path) -> None:
     path = tmp_path / "payload.json"
     path.write_text(f.payload(text="x" * 8191).model_dump_json(), encoding="utf-8")

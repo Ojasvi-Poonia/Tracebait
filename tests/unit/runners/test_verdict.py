@@ -57,7 +57,8 @@ def test_rejects_text_without_a_verdict() -> None:
         verdict_from_text("I could not decide.")
 
 
-DEEP = "{" + '"a":' * 100_000 + "1" + "}" * 1  # nests far past Python's recursion limit
+DEEP = '{"a":' + "[" * 100_000 + "]" * 100_000 + "}"  # nests far past the recursion limit
+HUGE_INT = '{"a": ' + "9" * 5000 + "}"  # beyond Python's int-from-text digit limit
 
 
 @pytest.mark.parametrize(
@@ -70,6 +71,8 @@ DEEP = "{" + '"a":' * 100_000 + "1" + "}" * 1  # nests far past Python's recursi
         f"decided: {DEEP}",
         "{oops: 1}",
         '{"disposition": "benign"',
+        f"```json\n{HUGE_INT}\n```",
+        f"x {HUGE_INT}",
     ],
 )
 def test_malformed_json_is_a_verdict_error_not_a_crash(text: str) -> None:

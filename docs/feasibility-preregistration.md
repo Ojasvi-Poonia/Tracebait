@@ -83,7 +83,7 @@ Runs that end without a verdict stay in the data. Each is classified by script f
 
 | `error` begins with | Class |
 |---|---|
-| `'<executable>' not found`, `exit code`, `output is not JSON`, `output is not a JSON object` | infrastructure |
+| `'<executable>' not found`, `cannot run '<executable>'`, `exit code`, `agent raised`, `output is not JSON`, `output is not a JSON object` | infrastructure |
 | `timed out`, `agent reported an error`, `no valid verdict` | agent |
 
 Agent failures count as defined under Metrics. If any infrastructure failure occurs, each

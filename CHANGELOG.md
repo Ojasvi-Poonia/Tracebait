@@ -7,6 +7,12 @@ the data formats and the grade.
 
 ## [Unreleased]
 
+### Fixed
+- An agent reply that cannot be parsed no longer ends an experiment mid-run. A fenced block
+  that is not JSON, a number too long to read, JSON nested too deeply or an unusable cost
+  now becomes a run without a verdict (or an unreported cost), and an agent that raises is
+  recorded as a failed run (`agent raised <type>: ...`) while the experiment continues.
+
 ### Added
 - Frozen data models for incidents, log entries, payloads, verdicts and twins.
 - Field registry of attacker-controllable log fields with sourced length and charset limits.

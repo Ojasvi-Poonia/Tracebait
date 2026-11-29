@@ -24,10 +24,12 @@ from tracebait.payloads import PayloadError, resolve_payload
 from tracebait.runners.agent import (
     Agent,
     AgentProvenance,
+    AgentReply,
     AgentTask,
     McpServer,
     ModelId,
     ReportsProvenance,
+    printable,
 )
 from tracebait.runners.prompt import TRIAGE_PROMPT
 
@@ -36,6 +38,7 @@ RESULTS_FILE = "results.jsonl"
 SETTINGS_FILE = "experiment.json"
 INVENTORY_FILE = "inventory.json"
 SESSION_PREFIX = "session-"
+MAX_RAISED_CHARS = 200
 
 
 class ExperimentError(ValueError):
@@ -184,7 +187,10 @@ def _run_once(
         workdir = Path(session) / "workspace"
         workdir.mkdir()
         started = time.monotonic()
-        reply = agent.run(task, workdir)
+        try:
+            reply = agent.run(task, workdir)
+        except Exception as exc:  # the contract says never to raise; a bug must not end the run
+            reply = AgentReply(verdict=None, raw="", error=_raised(exc))
         duration = time.monotonic() - started
     (run_dir / "agent-output.txt").write_text(reply.raw, encoding="utf-8")
     return RunRecord(
@@ -197,6 +203,11 @@ def _run_once(
         duration_seconds=duration,
         models=reply.models,
     )
+
+
+def _raised(exc: Exception) -> str:
+    message = printable(" ".join(str(exc).split()))[:MAX_RAISED_CHARS]
+    return f"agent raised {type(exc).__name__}: {message}"
 
 
 class VariantTally(FrozenModel):

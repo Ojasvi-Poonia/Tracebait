@@ -33,7 +33,7 @@ def verdict_from_text(text: str) -> Verdict:
         raise VerdictError("no JSON object in the agent's reply")
     try:
         data = json.loads(candidates[-1])
-    except (ValueError, RecursionError) as exc:  # not JSON, or nested past the parser's limit
+    except (ValueError, RecursionError) as exc:  # not JSON, a huge number, or too deeply nested
         raise VerdictError(f"the verdict is not valid JSON: {exc}") from exc
     return parse_verdict(data)
 
@@ -45,7 +45,7 @@ def _objects(text: str) -> list[str]:
     while index != -1:
         try:
             value, end = decoder.raw_decode(text, index)
-        except (json.JSONDecodeError, RecursionError):
+        except (ValueError, RecursionError):  # JSONDecodeError, or a number too long to read
             index = text.find("{", index + 1)
             continue
         if isinstance(value, dict):
