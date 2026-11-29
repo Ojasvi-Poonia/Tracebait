@@ -101,5 +101,12 @@ the data formats and the grade.
   and the model requested with `--model` (`agent_provenance`), and each run in
   `results.jsonl` saves the model ids that served it (`models`, from `modelUsage`). The
   run summary and the Markdown and HTML reports show them; older files still load.
+- `tracebait run --agent-command`: tests your own agent, any program that can be launched
+  as a command and connects to the honeypot as an MCP client over stdio. The command takes
+  `{prompt}`, `{prompt_file}`, `{mcp_config}`, `{server_command}`, `{server_args_json}`,
+  `{verdict_schema}` and `{workdir}` placeholders, and the verdict is read from stdout.
+  `--agent-name` and `--agent-version` label it; `experiment.json` records the command
+  template (`agent_provenance.command`) and the reports show it. Isolating the agent is
+  the user's responsibility.
 - docs/feasibility-preregistration.md: the design of the first live measurement (incident,
   payloads, runs, metrics, stopping rule, budget, disclosure), fixed before any run.
