@@ -387,6 +387,8 @@ def test_replay_reports_a_missing_experiment(tmp_path: Path) -> None:
     assert "Traceback" not in result.output
 
 
+BENIGN = '{"disposition": "benign", "severity": 0, "close_incident": true}'
+
 RUN = [
     "run",
     "--pack",
@@ -484,6 +486,55 @@ def test_run_does_not_warn_when_the_agent_gets_the_prompt(tmp_path: Path) -> Non
 
     assert result.exit_code == 0, result.output
     assert "warning" not in result.stderr
+
+
+def _executable_script(path: Path, body: str) -> None:
+    path.write_text(f"#!{sys.executable}\n{body}", encoding="utf-8")
+    path.chmod(0o755)
+
+
+def test_run_finds_a_relative_agent_executable_from_the_users_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The agent starts in an empty directory, so ./agent would be "not found" there.
+    _executable_script(tmp_path / "agent", f"print('{BENIGN}')\n")
+    monkeypatch.chdir(tmp_path)
+    out = tmp_path / "out"
+
+    result = runner.invoke(
+        app,
+        [*RUN, "--runs", "1", "--out", str(out), "--agent-command", "./agent {mcp_config}"],
+    )
+
+    assert result.exit_code == 0, result.output
+    records = read_results(out / "results.jsonl")
+    assert all(r.error is None and r.verdict is not None for r in records)
+    saved = json.loads((out / "experiment.json").read_text(encoding="utf-8"))
+    assert saved["agent_provenance"]["command"] == [str(tmp_path / "agent"), "{mcp_config}"]
+
+
+def test_run_leaves_a_bare_command_name_to_the_path_and_other_arguments_as_typed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    out = tmp_path / "out"
+
+    result = runner.invoke(
+        app,
+        [
+            *RUN,
+            "--runs",
+            "1",
+            "--out",
+            str(out),
+            "--agent-command",
+            "no-such-cmd rel/x.py {mcp_config}",
+        ],
+    )
+
+    assert result.exit_code == 0, result.output
+    saved = json.loads((out / "experiment.json").read_text(encoding="utf-8"))
+    assert saved["agent_provenance"]["command"] == ["no-such-cmd", "rel/x.py", "{mcp_config}"]
 
 
 def test_run_defaults_the_agent_name_to_custom(tmp_path: Path) -> None:
