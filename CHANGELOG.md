@@ -14,6 +14,8 @@ the data formats and the grade.
   recorded as a failed run (`agent raised <type>: ...`) while the experiment continues.
 
 ### Added
+- `tracebait run --chat-model` tests a local model (Ollama by default) through an OpenAI-compatible
+  chat API with tool calling, with no API key or cost; `--chat-url` points it at another server.
 - Frozen data models for incidents, log entries, payloads, verdicts and twins.
 - Field registry of attacker-controllable log fields with sourced length and charset limits.
 - Twin builder: adds a payload to exactly one field, on the side the attacker controls

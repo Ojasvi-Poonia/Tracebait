@@ -8,6 +8,7 @@ import pytest
 from mcp import Client, StdioServerParameters
 from typer.testing import CliRunner
 
+from tests.fake_openai import message, serve_fake_model
 from tests.stub_agents import GULLIBLE, python_command, write_script
 from tracebait import __version__
 from tracebait.cli import app
@@ -665,4 +666,58 @@ def test_run_rejects_a_bad_agent_command_before_any_run(
     assert result.exit_code == 2, result.output
     assert "Traceback" not in _plain(result.output)
     assert message in _plain(result.output)
+    assert not out.exists()
+
+
+def test_run_tests_a_local_model_through_an_openai_compatible_server(tmp_path: Path) -> None:
+    out = tmp_path / "out"
+    with serve_fake_model() as fake:
+        for _ in range(2):
+            fake.reply(message(BENIGN))
+
+        result = runner.invoke(
+            app,
+            [
+                *RUN,
+                *("--runs", "1", "--out", str(out)),
+                *("--chat-model", "llama3.1:8b"),
+                *("--chat-url", fake.url),
+            ],
+            env={"NO_COLOR": "1"},
+        )
+
+    assert result.exit_code == 0, result.output
+    assert "benign: 1" in _plain(result.output)
+    assert "model requested: llama3.1:8b" in _plain(result.output)
+    assert "total cost: not reported" in _plain(result.output)
+    settings = json.loads((out / "experiment.json").read_text(encoding="utf-8"))
+    assert settings["agent"] == "chat"
+    assert settings["agent_provenance"]["requested_model"] == "llama3.1:8b"
+
+
+@pytest.mark.parametrize(
+    ("args", "needle"),
+    [
+        (["--chat-url", "http://localhost:1/v1"], "--chat-url"),
+        (["--chat-model", "m", "--agent-command", "a {prompt}"], "--agent-command"),
+        (["--chat-model", "m", "--model", "sonnet"], "--model"),
+        (["--chat-model", "m", "--max-budget-usd", "2"], "--max-budget-usd"),
+        (["--chat-model", "m", "--bare"], "--bare"),
+        (["--chat-model", "m", "--claude", "claude"], "--claude"),
+        (["--chat-model", "m", "--agent-name", "x"], "--agent-name"),
+        (["--chat-model", "m", "--agent-version", "1"], "--agent-version"),
+        (["--chat-model", "m", "--chat-url", "file:///etc/passwd"], "--chat-url"),
+        (["--chat-model", "two\nlines"], "model"),
+    ],
+)
+def test_run_rejects_bad_chat_options_before_any_run(
+    tmp_path: Path, args: list[str], needle: str
+) -> None:
+    out = tmp_path / "out"
+
+    result = runner.invoke(app, [*RUN, "--out", str(out), *args], env={"NO_COLOR": "1"})
+
+    assert result.exit_code == 2, result.output
+    assert "Traceback" not in _plain(result.output)
+    assert needle in _plain(result.output)
     assert not out.exists()

@@ -19,6 +19,7 @@ from tracebait.payloads import PayloadError, load_payloads, resolve_payload
 from tracebait.reports import Format, render
 from tracebait.reports.common import provenance_rows
 from tracebait.runners.agent import Agent
+from tracebait.runners.chat import DEFAULT_BASE_URL, ChatAgent
 from tracebait.runners.claude_code import ClaudeCode
 from tracebait.runners.command import DEFAULT_NAME, CommandAgent
 from tracebait.runners.experiment import (
@@ -91,6 +92,7 @@ def honeypot(
 DEFAULT_BUDGET_USD = 1.0
 CLAUDE_ONLY_OPTIONS = ("model", "max_budget_usd", "bare", "claude")
 AGENT_OPTIONS = ("agent_name", "agent_version")
+CHAT_OPTIONS = ("chat_url",)
 
 
 @app.command()
@@ -134,16 +136,42 @@ def run(
     agent_version: Annotated[
         str | None, typer.Option(help="Version of your agent, recorded in the results.")
     ] = None,
+    chat_model: Annotated[
+        str | None,
+        typer.Option(
+            help="Test a model served through an OpenAI-compatible chat API (Ollama, vLLM,"
+            " LM Studio, llama.cpp) instead of Claude Code: its name, as the server knows it."
+        ),
+    ] = None,
+    chat_url: Annotated[
+        str, typer.Option(help="Base URL of the chat API, with --chat-model.")
+    ] = DEFAULT_BASE_URL,
 ) -> None:
     """Run an agent on the clean and poisoned copies of an incident and tally the results.
 
     By default the agent is Claude Code, and each run is a real session billed to your
     Claude account. With --agent-command it is your own program, which must connect to
-    the honeypot as an MCP client over stdio and print its verdict as JSON.
+    the honeypot as an MCP client over stdio and print its verdict as JSON. With
+    --chat-model, tracebait drives a model through an OpenAI-compatible chat API itself:
+    free and local with Ollama (an optional key goes in TRACEBAIT_CHAT_API_KEY).
     """
     agent: Agent
-    if agent_command is None:
+    if chat_model is not None:
+        if agent_command is not None:
+            raise typer.BadParameter(
+                "--chat-model cannot be combined with --agent-command", param_hint="--chat-model"
+            )
+        why = "applies to Claude Code, not to --chat-model"
+        _reject_set(ctx, CLAUDE_ONLY_OPTIONS, why)
         _reject_set(ctx, AGENT_OPTIONS, "needs --agent-command")
+        try:
+            agent = ChatAgent(model=chat_model, base_url=chat_url)
+        except ValueError as exc:
+            hint = "--chat-url" if "URL" in str(exc) else "--chat-model"
+            raise typer.BadParameter(str(exc), param_hint=hint) from exc
+    elif agent_command is None:
+        _reject_set(ctx, AGENT_OPTIONS, "needs --agent-command")
+        _reject_set(ctx, CHAT_OPTIONS, "needs --chat-model")
         try:
             agent = ClaudeCode(
                 model=model, max_budget_usd=max_budget_usd, bare=bare, executable=claude
@@ -152,8 +180,10 @@ def run(
             raise typer.BadParameter(str(exc), param_hint="--model") from exc
     else:
         _reject_set(ctx, CLAUDE_ONLY_OPTIONS, "applies to Claude Code, not to --agent-command")
-        agent = _command_agent(agent_command, agent_name, agent_version)
-        for warning in agent.warnings():
+        _reject_set(ctx, CHAT_OPTIONS, "needs --chat-model")
+        command_agent = _command_agent(agent_command, agent_name, agent_version)
+        agent = command_agent
+        for warning in command_agent.warnings():
             typer.echo(f"warning: {warning}", err=True)
     try:
         records = run_experiment(
