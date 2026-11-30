@@ -181,7 +181,8 @@ class ChatAgent:
             with _OPENER.open(http_request, timeout=timeout) as response:
                 data = _read_until(response, stop_at)
         except urllib.error.HTTPError as exc:
-            excerpt = exc.read(RAW_EXCERPT_CHARS).decode("utf-8", errors="replace")
+            with exc:  # the error is also the open response; close it
+                excerpt = exc.read(RAW_EXCERPT_CHARS).decode("utf-8", errors="replace")
             raise ChatError(f"model server returned HTTP {exc.code}", excerpt) from None
         except TimeoutError:
             raise TimeoutError from None
