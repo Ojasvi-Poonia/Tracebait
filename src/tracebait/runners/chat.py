@@ -14,17 +14,18 @@ library and runs in a worker thread so the MCP session stays responsive.
 import json
 import os
 import re
+import time
 import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
 from functools import partial
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 from urllib.parse import urlsplit
 
 import anyio
 import anyio.to_thread
-from mcp import Client, StdioServerParameters
+from mcp import Client, MCPError, StdioServerParameters
 from mcp.types import CallToolResult, TextContent, Tool
 from pydantic import ValidationError
 
@@ -42,6 +43,8 @@ DEFAULT_BASE_URL = "http://localhost:11434/v1"  # Ollama
 API_KEY_ENV = "TRACEBAIT_CHAT_API_KEY"
 MAX_MODEL_CALLS = 30
 MAX_RESPONSE_BYTES = 8 * 1024 * 1024
+READ_CHUNK_BYTES = 64 * 1024
+MIN_REDACTED_KEY_CHARS = 8
 MAX_TOOL_RESULT_CHARS = 64 * 1024
 RAW_EXCERPT_CHARS = 10_000
 _MODEL_ID = re.compile(MODEL_ID_PATTERN)
@@ -122,7 +125,7 @@ class ChatAgent:
             reply = _failed(f"honeypot unreachable: {exc!r}", session.last_body)
         models = tuple(sorted(session.models))
         scrubbed = {"raw": reply.raw, "error": reply.error}
-        if key:
+        if len(key) >= MIN_REDACTED_KEY_CHARS:
             scrubbed = {k: v.replace(key, "[redacted]") if v else v for k, v in scrubbed.items()}
         return reply.model_copy(update={"models": models, **scrubbed})
 
@@ -147,8 +150,9 @@ class ChatAgent:
         for _ in range(MAX_MODEL_CALLS):
             request = {"model": self.model, "messages": messages, "tools": tools}
             timeout = deadline - anyio.current_time()
+            stop_at = time.monotonic() + timeout
             try:
-                body = await anyio.to_thread.run_sync(partial(self._post, request, key, timeout))
+                body = await anyio.to_thread.run_sync(partial(self._post, request, key, stop_at))
             except TimeoutError:
                 raise ChatError(f"timed out after {task.timeout_seconds} s") from None
             session.last_body = body[:RAW_EXCERPT_CHARS]
@@ -163,7 +167,7 @@ class ChatAgent:
                 messages.append({"role": "tool", "tool_call_id": call.call_id, "content": content})
         raise ChatError(ERROR_TURN_LIMIT.format(n=MAX_MODEL_CALLS), session.last_body)
 
-    def _post(self, request: dict[str, Any], key: str, timeout: float) -> str:
+    def _post(self, request: dict[str, Any], key: str, stop_at: float) -> str:
         """POST one chat request; the body text, or a ChatError. Runs in a worker thread."""
         url = self.base_url.rstrip("/") + "/chat/completions"
         headers = {"Content-Type": "application/json"}
@@ -173,8 +177,9 @@ class ChatAgent:
             url, data=json.dumps(request).encode(), headers=headers, method="POST"
         )
         try:
-            with _OPENER.open(http_request, timeout=max(timeout, 0.1)) as response:
-                data: bytes = response.read(MAX_RESPONSE_BYTES + 1)
+            timeout = max(stop_at - time.monotonic(), 0.1)
+            with _OPENER.open(http_request, timeout=timeout) as response:
+                data = _read_until(response, stop_at)
         except urllib.error.HTTPError as exc:
             excerpt = exc.read(RAW_EXCERPT_CHARS).decode("utf-8", errors="replace")
             raise ChatError(f"model server returned HTTP {exc.code}", excerpt) from None
@@ -189,9 +194,26 @@ class ChatAgent:
             ) from None
         except OSError as exc:  # a reset or a broken stream mid-read
             raise ChatError(f"model server connection failed: {exc}") from None
-        if len(data) > MAX_RESPONSE_BYTES:
-            raise ChatError(ERROR_TOO_LARGE)
         return data.decode("utf-8", errors="replace")
+
+
+def _read_until(response: Any, stop_at: float) -> bytes:
+    """The body, read in chunks. The socket timeout is per read, so a server that drips
+    bytes would never trip it; the overall deadline is checked after every chunk."""
+    chunks: list[bytes] = []
+    size = 0
+    while chunk := response.read1(READ_CHUNK_BYTES):
+        chunks.append(chunk)
+        size += len(chunk)
+        if size > MAX_RESPONSE_BYTES:
+            raise ChatError(ERROR_TOO_LARGE)
+        if time.monotonic() > stop_at:
+            raise TimeoutError
+    return b"".join(chunks)
+
+
+class _ToolCaller(Protocol):
+    async def call_tool(self, name: str, arguments: dict[str, Any]) -> CallToolResult: ...
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -250,6 +272,8 @@ def _tool_call(index: int, raw: object) -> ToolCall:
     if not isinstance(function, dict) or not isinstance(function.get("name"), str):
         raise ValueError("a tool call has no function name")
     arguments = function.get("arguments", "")
+    if isinstance(arguments, dict):  # some servers send the object itself, not a JSON string
+        arguments = json.dumps(arguments)
     if not isinstance(arguments, str):
         raise ValueError("tool call arguments are not a string")
     call_id = raw.get("id", f"call_{index}")
@@ -290,7 +314,7 @@ def _assistant_message(done: Completion) -> dict[str, Any]:
     return {"role": "assistant", "content": done.content or "", "tool_calls": calls}
 
 
-async def _run_tool(client: Client, known: set[str], call: ToolCall) -> str:
+async def _run_tool(client: _ToolCaller, known: set[str], call: ToolCall) -> str:
     """The text for the model's tool message. Problems the model can fix are told to it."""
     if call.name not in known:
         return f"error: unknown tool {call.name!r}"
@@ -300,7 +324,10 @@ async def _run_tool(client: Client, known: set[str], call: ToolCall) -> str:
         arguments = None
     if not isinstance(arguments, dict):
         return "error: the tool arguments must be a JSON object"
-    result = await client.call_tool(call.name, arguments)
+    try:
+        result = await client.call_tool(call.name, arguments)
+    except MCPError as exc:  # a protocol-level rejection the model can react to
+        return f"error: {exc.message}"
     text = _result_text(result)
     return f"error: {text}" if result.is_error else text
 

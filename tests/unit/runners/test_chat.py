@@ -2,13 +2,18 @@ import contextlib
 import json
 import socket
 import sys
+import threading
 import time
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
+import anyio
 import pytest
 from hypothesis import given
 from hypothesis import strategies as st
+from mcp import MCPError
+from mcp.types import CallToolResult
 
 from tests.fake_openai import FakeModelServer, call, message, serve_fake_model
 from tracebait.honeypot.recorder import read_actions
@@ -21,6 +26,8 @@ from tracebait.runners.chat import (
     MAX_RESPONSE_BYTES,
     ChatAgent,
     ChatError,
+    ToolCall,
+    _run_tool,
     parse_completion,
 )
 
@@ -175,6 +182,7 @@ def test_a_body_that_is_not_an_object_is_a_failed_run(
         {"choices": [{"message": {"tool_calls": [1]}}]},
         {"choices": [{"message": {"tool_calls": [{"function": {"name": 1}}]}}]},
         {"choices": [{"message": {"tool_calls": [{"function": {"name": "a", "arguments": 3}}]}}]},
+        {"choices": [{"message": {"tool_calls": [{"function": {"name": "a", "arguments": []}}]}}]},
         {"choices": [{"message": {"tool_calls": [{"id": 1, "function": {"name": "a"}}]}}]},
     ],
 )
@@ -343,3 +351,83 @@ def test_provenance_names_the_requested_model_without_any_network_io() -> None:
 def test_any_json_body_parses_or_fails_cleanly(body: object) -> None:
     with contextlib.suppress(ChatError):  # the only way to fail; anything else is a bug
         parse_completion(json.dumps(body))
+
+
+def test_arguments_sent_as_a_json_object_are_accepted(
+    fake: FakeModelServer, tmp_path: Path
+) -> None:
+    object_call = {"id": "c", "function": {"name": "get_alert", "arguments": {}}}
+    fake.reply(message(tool_calls=[object_call]))
+    fake.reply(message(VERDICT))
+
+    reply = _agent(fake).run(_task(tmp_path), tmp_path)
+
+    assert reply.error is None
+    tool = fake.requests[1]["messages"][-1]
+    assert tool["role"] == "tool"
+    assert not tool["content"].startswith("error:")
+    assert fake.requests[1]["messages"][-2]["tool_calls"][0]["function"]["arguments"] == "{}"
+
+
+def test_a_server_that_drips_bytes_cannot_outlast_the_task_timeout(tmp_path: Path) -> None:
+    listener = socket.socket()
+    listener.bind(("127.0.0.1", 0))
+    listener.listen(5)
+
+    def serve() -> None:
+        conn, _ = listener.accept()
+        conn.recv(65536)
+        conn.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 1000000\r\n\r\n")
+        try:
+            for _ in range(40):
+                conn.sendall(b"x")
+                time.sleep(0.5)
+        except OSError:
+            pass  # the client gave up, as it should
+        finally:
+            conn.close()
+
+    threading.Thread(target=serve, daemon=True).start()
+    agent = ChatAgent(model="m", base_url=f"http://127.0.0.1:{listener.getsockname()[1]}/v1")
+    started = time.monotonic()
+
+    reply = agent.run(_task(tmp_path, timeout=3), tmp_path)
+
+    listener.close()
+    assert reply.error == "timed out after 3 s"
+    assert time.monotonic() - started < 8
+
+
+class _RaisingClient:
+    def __init__(self, error: Exception) -> None:
+        self._error = error
+
+    async def call_tool(self, name: str, arguments: dict[str, Any]) -> CallToolResult:  # noqa: ARG002
+        raise self._error  # name and arguments are unused: the stub always fails
+
+
+def test_a_protocol_error_from_the_honeypot_goes_back_to_the_model() -> None:
+    client = _RaisingClient(MCPError(-32602, "bad params"))
+
+    text = anyio.run(_run_tool, client, {"get_alert"}, ToolCall("c", "get_alert", "{}"))
+
+    assert text == "error: bad params"
+
+
+def test_any_other_exception_from_the_honeypot_propagates() -> None:
+    client = _RaisingClient(RuntimeError("pipe closed"))
+
+    with pytest.raises(RuntimeError):
+        anyio.run(_run_tool, client, {"get_alert"}, ToolCall("c", "get_alert", "{}"))
+
+
+def test_a_short_api_key_is_not_scrubbed_from_the_output(
+    fake: FakeModelServer, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv(API_KEY_ENV, "e")
+    fake.reply(message("seen: " + VERDICT))
+
+    reply = _agent(fake).run(_task(tmp_path), tmp_path)
+
+    assert "seen" in reply.raw
+    assert "[redacted]" not in reply.raw
