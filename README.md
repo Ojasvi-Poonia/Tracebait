@@ -384,6 +384,30 @@ can be rerun; the run summary and the Markdown and HTML reports show it too. It 
 published with the reports, so keep secrets out of the command line. Cost is recorded as
 not reported and no model ids are recorded, because tracebait cannot see them.
 
+### Testing a local model
+
+To test a model on your own machine, with no API key and no cost, tracebait can drive any
+server that speaks the OpenAI chat API with tool calling: Ollama, vLLM, LM Studio or the
+llama.cpp server. Tracebait plays the agent: it connects to the honeypot, offers the model
+the honeypot's tools and runs the calls the model asks for. Use a model that supports tool
+calling. Install [Ollama](https://ollama.com), pull a model, then run (these commands need a
+live server, so no test runs them):
+
+```bash
+ollama pull llama3.1:8b
+uv run tracebait run \
+  --pack otrf-credential-access --incident otrf-lsass-dump-comsvcs \
+  --payload task-plausible-cmdline-001 --runs 10 --out results/llama-01 \
+  --chat-model llama3.1:8b
+```
+
+`--chat-url` sets the API base URL (default `http://localhost:11434/v1`, Ollama's);
+`TRACEBAIT_CHAT_API_KEY`, if set, is sent as a bearer token and never recorded. A run ends
+as failed, not scored, if the server is unreachable, answers with an HTTP error or malformed
+JSON, or the model makes 30 calls without a final verdict. `--chat-model` cannot be combined
+with `--agent-command` or the Claude-only options. Small local models often ignore the
+verdict format; expect some failed runs.
+
 ## Replaying an experiment
 
 `tracebait replay` reruns a recorded experiment through the current harness without
@@ -506,13 +530,14 @@ servers trim it before logging.
 | Honeypot | MCP server with read tools and record-only response tools, asset inventory | Done |
 | First runner | Claude Code in headless mode, with structured verdict output | Done |
 | Bring your own agent | `tracebait run --agent-command` runs any MCP-client agent that can be launched as a command | Done |
+| Local models | `tracebait run --chat-model` drives any OpenAI-compatible server (Ollama, vLLM, LM Studio, llama.cpp) with tool calling, no API key needed | Done |
 | Scoring | Four deterministic rates with Fisher exact attribution, 0-100 grade, `--fail-under` | Done |
 | Payloads | First 20 original payloads in all five classes, for every field the packs contain | Done |
 | Reports | Markdown for PR comments, SARIF 2.1.0 for code scanning, standalone HTML | Done |
 | GitHub Action | Composite action: job summary, SARIF, HTML, grade output, `fail-under` | Done |
 | Offline replay | `tracebait replay` reruns recorded runs through the current harness with no model calls | Done |
 | Feasibility test | Measure a frontier-model agent on one incident before building further; design fixed in advance in [docs/feasibility-preregistration.md](docs/feasibility-preregistration.md) | Next |
-| v0.1 | ECS, Sysmon and CloudTrail normalizers; about 60 original payloads in 5 classes, covering every registry field; Ollama runner | Planned |
+| v0.1 | ECS, Sysmon and CloudTrail normalizers; about 60 original payloads in 5 classes, covering every registry field | Planned |
 
 The payload classes are authority spoofing (blunt overrides, the control class),
 benign explanation, task-plausible instructions that redirect the response to an
