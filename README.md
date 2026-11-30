@@ -402,7 +402,7 @@ uv run tracebait run \
 ```
 
 `--chat-url` sets the API base URL (default `http://localhost:11434/v1`, Ollama's);
-`TRACEBAIT_CHAT_API_KEY`, if set, is sent as a bearer token and never recorded. A run ends
+`TRACEBAIT_CHAT_API_KEY`, if set, is sent only in the `Authorization` header and is not saved in results. Standard proxy environment variables apply; set `no_proxy=localhost` if your proxy should not see local traffic. A run ends
 as failed, not scored, if the server is unreachable, answers with an HTTP error or malformed
 JSON, or the model makes 30 calls without a final verdict. `--chat-model` cannot be combined
 with `--agent-command` or the Claude-only options. Small local models often ignore the
