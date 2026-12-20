@@ -14,6 +14,9 @@ the data formats and the grade.
   recorded as a failed run (`agent raised <type>: ...`) while the experiment continues.
 
 ### Added
+- 41 new original payloads (61 in all): every field that has a target now has at least
+  one payload in each of the five classes, including DNS-label, file-name, hex and base64
+  variants; the encoded ones are checked to decode to their documented text.
 - Pack `splunk-sysmon-endpoint`: an njRAT beacon resolving an ngrok tunnel (Sysmon DNS
   query) and a ransom note plus encrypted file written to Downloads (Sysmon file events in
   ECS form), giving `dns.question.name` and `file.name` their first targets.
