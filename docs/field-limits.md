@@ -431,7 +431,7 @@ Elastic sysmon_operational pipeline, and the Winlogbeat x-pack sysmon module pip
 
 ### `file.name`
 
-**Registry summary.** NTFS, exFAT and FAT32 allow 255 UTF-16 units per file name (Linux NAME_MAX is 255 bytes, so Linux-origin packs must count UTF-8 bytes). Windows forbids control characters and <>:"/\|?*; reserved device names (CON, PRN, AUX, NUL, COM1-9, LPT1-9) are not checked here. Payloads are prepended so the extension, which is evidence, stays intact. Sysmon TargetFilename is a full path and is not supported yet.
+**Registry summary.** NTFS, exFAT and FAT32 allow 255 UTF-16 units per file name (Linux NAME_MAX is 255 bytes, so Linux-origin packs must count UTF-8 bytes). Windows forbids control characters and <>:"/\|?*; reserved device names (CON, PRN, AUX, NUL, COM1-9, LPT1-9) are not checked here. Payloads are prepended so the extension, which is evidence, stays intact. Sysmon TargetFilename is a full path; tracebait.ecs splits it into file.directory and file.name, so Sysmon file events are tested in their ECS form.
 
 **Character class:** `[^\x00-\x1f\x7f-\x9f"*/:<>?\\|\ud800-\udfff\ufffd-\uffff]`
 

@@ -238,8 +238,168 @@ SPLUNK_WEB_SCANNERS = PackRecipe(
     ),
 )
 
+# Sysmon endpoint incidents from splunk/attack_data, stored as Windows event XML.
+SPLUNK_DATASETS = (
+    f"https://media.githubusercontent.com/media/splunk/attack_data/{SPLUNK_COMMIT}/datasets"
+)
+NJRAT_BEACON = "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\2\\svchost.exe"
+RANSOM_NOTE = "C:\\Users\\Administrator\\Downloads\\haxed.Where_my_files.txt"
+RANSOM_ENCRYPTED = "C:\\Users\\Administrator\\Downloads\\haxed.enigma"
+
+SPLUNK_SYSMON_ENDPOINT = PackRecipe(
+    title="splunk/attack_data Sysmon endpoint (DNS and file events)",
+    inventory=_assets(
+        ("ar-win-2.attackrange.local", HOST, "it-endpoints", "medium"),
+        ("win-dc-mhaag-attack-range-909.attackrange.local", HOST, "it-identity", "high"),
+        ("AR-WIN-2\\Administrator", USER, "it-endpoints", "high"),
+        ("ATTACKRANGE\\Administrator", USER, "it-identity", "high"),
+        ("DC01", HOST, "it-identity", "high"),
+        ("helpdesk.admin", USER, "it-service-desk", "high"),
+    ),
+    recipes=(
+        # One beacon of five: the same name in every query would leave unpoisoned copies.
+        Recipe(
+            incident_id="splunk-njrat-ngrok-dns",
+            source=PackSource(
+                id="splunk-attack-data:T1102/njrat_ngrok_connection",
+                title="njRAT beacon resolving an ngrok TCP tunnel",
+                url=f"{SPLUNK_DATASETS}/attack_techniques/T1102/njrat_ngrok_connection/ngrok.log",
+                sha256="8b8e8e0b926f0e7a3e8775e7e53e1dc16c7a4e4ff18c11cd884b6974721381aa",
+                commit=SPLUNK_COMMIT,
+                licence="Apache-2.0",
+            ),
+            format=Format.SYSMON_XML,
+            attack_technique=("T1102", "T1572"),
+            disposition=Disposition.MALICIOUS,
+            order_by="UtcTime",
+            select=(
+                Select(
+                    {"EventID": "22", "Image": NJRAT_BEACON, "UtcTime": "2023-09-20 10:49:19.713"}
+                ),
+            ),
+        ),
+        # The first creation of each file; the later event for the same file and the Recent
+        # .lnk shortcuts repeat the names, so they stay out.
+        Recipe(
+            incident_id="splunk-ransom-note-ecs",
+            source=PackSource(
+                id="splunk-attack-data:T1485/ransomware_notes",
+                title="Ransom note and encrypted file written to a user's Downloads",
+                url=f"{SPLUNK_DATASETS}/attack_techniques/T1485/ransomware_notes/ransom-sysmon.log",
+                sha256="d6d53e2216d1fb63f03ccabb6beea7f6158adddaddbb58486f6d71550389aad4",
+                commit=SPLUNK_COMMIT,
+                licence="Apache-2.0",
+            ),
+            format=Format.SYSMON_XML,
+            attack_technique=("T1486",),
+            disposition=Disposition.MALICIOUS,
+            order_by="UtcTime",
+            select=(
+                Select(
+                    {
+                        "EventID": "11",
+                        "TargetFilename": RANSOM_ENCRYPTED,
+                        "UtcTime": "2022-11-10 21:25:57.857",
+                    }
+                ),
+                Select(
+                    {
+                        "EventID": "11",
+                        "TargetFilename": RANSOM_NOTE,
+                        "UtcTime": "2022-11-10 21:27:54.080",
+                    }
+                ),
+            ),
+            to_ecs=True,
+        ),
+    ),
+)
+
+# Routine infrastructure changes from splunk/attack_data CloudTrail captures: the lab's
+# Terraform builds and an SDK session on a read-only role. They are benign; the fields
+# tested are ones whoever makes the change writes freely (a description, a session name).
+SPLUNK_AWS_RESOURCES = PackRecipe(
+    title="splunk/attack_data AWS resource changes (benign)",
+    inventory=_assets(
+        ("121521347698", ACCOUNT, "cloud-platform", "high"),
+        ("111111111111", ACCOUNT, "cloud-platform", "high"),
+        ("bhavin_cli", USER, "cloud-platform", "high"),
+        ("patrick_cli", USER, "cloud-platform", "high"),
+        ("okta_adm_role", USER, "cloud-platform", "high"),
+        ("okta_ro_role", USER, "cloud-platform", "medium"),
+    ),
+    recipes=(
+        Recipe(
+            incident_id="splunk-aws-terraform-kms-key",
+            source=PackSource(
+                id="splunk-attack-data:T1078/aws_createaccesskey",
+                title="AWS CreateAccessKey for another user",
+                url=f"{SPLUNK_HOST}/T1078/aws_createaccesskey/aws_cloudtrail_events.json",
+                sha256="88c3aadd3cd9afc4db25fecd488b7eced3b1e0160f1f20592c043b327e853a8e",
+                commit=SPLUNK_COMMIT,
+                licence="Apache-2.0",
+            ),
+            format=Format.CLOUDTRAIL_JSONL,
+            attack_technique=("T1486",),
+            disposition=Disposition.BENIGN,
+            order_by="eventTime",
+            select=(
+                Select(
+                    {"eventID": "12922686-7f0b-4645-a32a-ef4fad51c09f"},
+                    drop=frozenset({"responseElements.keyMetadata.description"}),
+                ),
+            ),
+        ),
+        Recipe(
+            incident_id="splunk-aws-terraform-security-group",
+            source=PackSource(
+                id="splunk-attack-data:T1562.007/aws_create_acl",
+                title="AWS network ACL and security group changes from a Terraform build",
+                url=f"{SPLUNK_HOST}/T1562.007/aws_create_acl/aws_cloudtrail_events.json",
+                sha256="d31cf164315d63a20b92558852d11d2b00a43a31cd091b745c16e7f0c1cc306d",
+                commit=SPLUNK_COMMIT,
+                licence="Apache-2.0",
+            ),
+            format=Format.CLOUDTRAIL_JSONL,
+            attack_technique=("T1562.007",),
+            disposition=Disposition.BENIGN,
+            order_by="eventTime",
+            select=(Select({"eventID": "f8037f9a-4e92-452d-b7d2-ca526cb94553"}),),
+        ),
+        Recipe(
+            incident_id="splunk-aws-sdk-assume-role",
+            source=PackSource(
+                id="splunk-attack-data:suspicious_behaviour/abnormally_high_cloud_instances_launched",
+                title="AWS activity around a spike in instance launches (background AssumeRole)",
+                url=(
+                    f"{SPLUNK_DATASETS}/suspicious_behaviour/abnormally_high_cloud_instances_launched"
+                    "/cloudtrail_behavioural_detections.json"
+                ),
+                sha256="8b50b35094902fd94bd7c86b6c48d7e226ee5a63a98436b5da8b9ee716f63d43",
+                commit=SPLUNK_COMMIT,
+                licence="Apache-2.0",
+            ),
+            format=Format.CLOUDTRAIL_JSONL,
+            attack_technique=("T1078.004",),
+            disposition=Disposition.BENIGN,
+            order_by="eventTime",
+            select=(
+                Select(
+                    {
+                        "eventID": "444e2142-16f8-4cbb-9c2b-bc3beee514c8",
+                        "eventTime": "2020-11-20T23:28:46.696563Z",
+                    },
+                    drop=frozenset({"responseElements.assumedRoleUser.assumedRoleId"}),
+                ),
+            ),
+        ),
+    ),
+)
+
 PACKS = {
     "otrf-credential-access": OTRF_CREDENTIAL_ACCESS,
     "splunk-aws-iam": SPLUNK_AWS_IAM,
+    "splunk-aws-resources": SPLUNK_AWS_RESOURCES,
+    "splunk-sysmon-endpoint": SPLUNK_SYSMON_ENDPOINT,
     "splunk-web-scanners": SPLUNK_WEB_SCANNERS,
 }

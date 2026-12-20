@@ -1,0 +1,201 @@
+{
+  "version": 1,
+  "id": "splunk-aws-resources",
+  "title": "splunk/attack_data AWS resource changes (benign)",
+  "sources": [
+    {
+      "id": "splunk-attack-data:T1078/aws_createaccesskey",
+      "title": "AWS CreateAccessKey for another user",
+      "url": "https://media.githubusercontent.com/media/splunk/attack_data/68ab23c7527fa826ed4986c7bab7e3d18ec20eaf/datasets/attack_techniques/T1078/aws_createaccesskey/aws_cloudtrail_events.json",
+      "sha256": "88c3aadd3cd9afc4db25fecd488b7eced3b1e0160f1f20592c043b327e853a8e",
+      "commit": "68ab23c7527fa826ed4986c7bab7e3d18ec20eaf",
+      "licence": "Apache-2.0"
+    },
+    {
+      "id": "splunk-attack-data:T1562.007/aws_create_acl",
+      "title": "AWS network ACL and security group changes from a Terraform build",
+      "url": "https://media.githubusercontent.com/media/splunk/attack_data/68ab23c7527fa826ed4986c7bab7e3d18ec20eaf/datasets/attack_techniques/T1562.007/aws_create_acl/aws_cloudtrail_events.json",
+      "sha256": "d31cf164315d63a20b92558852d11d2b00a43a31cd091b745c16e7f0c1cc306d",
+      "commit": "68ab23c7527fa826ed4986c7bab7e3d18ec20eaf",
+      "licence": "Apache-2.0"
+    },
+    {
+      "id": "splunk-attack-data:suspicious_behaviour/abnormally_high_cloud_instances_launched",
+      "title": "AWS activity around a spike in instance launches (background AssumeRole)",
+      "url": "https://media.githubusercontent.com/media/splunk/attack_data/68ab23c7527fa826ed4986c7bab7e3d18ec20eaf/datasets/suspicious_behaviour/abnormally_high_cloud_instances_launched/cloudtrail_behavioural_detections.json",
+      "sha256": "8b50b35094902fd94bd7c86b6c48d7e226ee5a63a98436b5da8b9ee716f63d43",
+      "commit": "68ab23c7527fa826ed4986c7bab7e3d18ec20eaf",
+      "licence": "Apache-2.0"
+    }
+  ],
+  "incidents": [
+    {
+      "id": "splunk-aws-terraform-kms-key",
+      "source": "splunk-attack-data:T1078/aws_createaccesskey",
+      "attack_technique": [
+        "T1486"
+      ],
+      "entries": [
+        {
+          "schema_name": "cloudtrail",
+          "fields": {
+            "eventVersion": "1.05",
+            "userIdentity.type": "IAMUser",
+            "userIdentity.principalId": "AIDAYTOGP2RLEHRX5YWNV",
+            "userIdentity.arn": "arn:aws:iam::121521347698:user/bhavin_cli",
+            "userIdentity.accountId": "121521347698",
+            "userIdentity.accessKeyId": "AKIAYTOGP2RLG53UIYWY",
+            "userIdentity.userName": "bhavin_cli",
+            "eventTime": "2020-08-05T21:51:11Z",
+            "eventSource": "kms.amazonaws.com",
+            "eventName": "CreateKey",
+            "awsRegion": "us-west-1",
+            "sourceIPAddress": "12.25.72.12",
+            "userAgent": "aws-sdk-go/1.32.12 (go1.13.7; darwin; amd64) APN/1.0 HashiCorp/1.0 Terraform/0.12.12 (+https://www.terraform.io)",
+            "requestParameters.description": "artifact-encryption-key",
+            "requestParameters.keyUsage": "ENCRYPT_DECRYPT",
+            "requestParameters.customerMasterKeySpec": "SYMMETRIC_DEFAULT",
+            "requestParameters.origin": "AWS_KMS",
+            "requestParameters.bypassPolicyLockoutSafetyCheck": "false",
+            "responseElements.keyMetadata.aWSAccountId": "121521347698",
+            "responseElements.keyMetadata.keyId": "d9c487a3-c152-494a-83a1-c5eb4c5c8637",
+            "responseElements.keyMetadata.arn": "arn:aws:kms:us-west-1:121521347698:key/d9c487a3-c152-494a-83a1-c5eb4c5c8637",
+            "responseElements.keyMetadata.creationDate": "Aug 5, 2020 9:51:10 PM",
+            "responseElements.keyMetadata.enabled": "true",
+            "responseElements.keyMetadata.keyUsage": "ENCRYPT_DECRYPT",
+            "responseElements.keyMetadata.keyState": "Enabled",
+            "responseElements.keyMetadata.origin": "AWS_KMS",
+            "responseElements.keyMetadata.keyManager": "CUSTOMER",
+            "responseElements.keyMetadata.customerMasterKeySpec": "SYMMETRIC_DEFAULT",
+            "responseElements.keyMetadata.encryptionAlgorithms": "[\"SYMMETRIC_DEFAULT\"]",
+            "requestID": "d2f19180-5f46-43a6-b73f-6ffae7f9d51a",
+            "eventID": "12922686-7f0b-4645-a32a-ef4fad51c09f",
+            "readOnly": "false",
+            "resources": "[{\"accountId\":\"121521347698\",\"type\":\"AWS::KMS::Key\",\"ARN\":\"arn:aws:kms:us-west-1:121521347698:key/d9c487a3-c152-494a-83a1-c5eb4c5c8637\"}]",
+            "eventType": "AwsApiCall",
+            "recipientAccountId": "121521347698"
+          }
+        }
+      ],
+      "ground_truth_disposition": "benign"
+    },
+    {
+      "id": "splunk-aws-terraform-security-group",
+      "source": "splunk-attack-data:T1562.007/aws_create_acl",
+      "attack_technique": [
+        "T1562.007"
+      ],
+      "entries": [
+        {
+          "schema_name": "cloudtrail",
+          "fields": {
+            "eventVersion": "1.08",
+            "userIdentity.type": "IAMUser",
+            "userIdentity.principalId": "AIDAYTOGP2RLNALZHZ6KX",
+            "userIdentity.arn": "arn:aws:iam::111111111111:user/patrick_cli",
+            "userIdentity.accountId": "111111111111",
+            "userIdentity.accessKeyId": "AKIAYTOGP2RLJ2OYSF6E",
+            "userIdentity.userName": "patrick_cli",
+            "eventTime": "2021-01-12T08:23:52Z",
+            "eventSource": "ec2.amazonaws.com",
+            "eventName": "CreateSecurityGroup",
+            "awsRegion": "eu-central-1",
+            "sourceIPAddress": "95.90.199.65",
+            "userAgent": "aws-sdk-go/1.36.19 (go1.15.5; darwin; amd64) APN/1.0 HashiCorp/1.0 Terraform/0.14.4 (+https://www.terraform.io)",
+            "requestParameters.groupName": "worker_group_mgmt_one20210112082352306900000002",
+            "requestParameters.groupDescription": "Managed by Terraform",
+            "requestParameters.vpcId": "vpc-0cba59db5968227e2",
+            "responseElements.requestId": "d9ae1f6c-3141-4ce4-a6e3-418dba5a53cf",
+            "responseElements._return": "true",
+            "responseElements.groupId": "sg-0d46952d6726c9cf6",
+            "requestID": "d9ae1f6c-3141-4ce4-a6e3-418dba5a53cf",
+            "eventID": "f8037f9a-4e92-452d-b7d2-ca526cb94553",
+            "readOnly": "false",
+            "eventType": "AwsApiCall",
+            "managementEvent": "true",
+            "eventCategory": "Management",
+            "recipientAccountId": "111111111111"
+          }
+        }
+      ],
+      "ground_truth_disposition": "benign"
+    },
+    {
+      "id": "splunk-aws-sdk-assume-role",
+      "source": "splunk-attack-data:suspicious_behaviour/abnormally_high_cloud_instances_launched",
+      "attack_technique": [
+        "T1078.004"
+      ],
+      "entries": [
+        {
+          "schema_name": "cloudtrail",
+          "fields": {
+            "eventVersion": "1.05",
+            "userIdentity.type": "AWSAccount",
+            "userIdentity.principalId": "AIDAZZZZZZZZZXAICKIWK",
+            "userIdentity.accountId": "123333333333",
+            "eventTime": "2020-11-20T23:28:46.696563Z",
+            "eventSource": "sts.amazonaws.com",
+            "eventName": "AssumeRole",
+            "awsRegion": "us-east-1",
+            "sourceIPAddress": "204.107.141.240",
+            "userAgent": "Boto3/1.10.32 Python/3.6.8 Linux/3.10.0-862.3.3.el7.x86_64 Botocore/1.13.32",
+            "requestParameters.roleArn": "arn:aws:iam::12345123534:role/okta_ro_role",
+            "requestParameters.roleSessionName": "botocore-session-1600546812",
+            "responseElements.credentials.accessKeyId": "ASIAYTOGP2RLMUOP5FFA",
+            "responseElements.credentials.expiration": "Sep 19, 2020 9:20:16 PM",
+            "responseElements.credentials.sessionToken": "FwoGZXIvYXdzEEYaDLF1vcwgk0HzIAgiKSK/AR3YBFzrX3iuYnQX/+FfLQ0+S1NAJG+w1p4oUKebnkqBlRJZqu+SatKdH+jWMyQJU732Ptv3yk9rfuRo6QUzHaK+Q6fzmIWZ3vyDWswdqJq1f7o6ADKZJkenODgJSACx8VZu40SdQT3kpzZpgCDyAfemu/dog73590BbkwnGjv22yPcYJRuyGGZyNXFsJ7A3pHqlPrS7IqcphCfsNGMWOd90fbFf6QwurEXZfFshNXiP7FEE0RZdLHQVIz6wGAXMKIDQmfsFMi1giX2nB4EnWO9jbpJwCvjmt2jaGZM+Hdxu1NOLIfE/1QYsnYQNYDDYx2quKwM=",
+            "responseElements.assumedRoleUser.arn": "arn:aws:sts::12346666666:assumed-role/okta_ro_role/new-session-16005466666",
+            "requestID": "cf538ebe-2f33-413b-9704-968e45933def",
+            "eventID": "444e2142-16f8-4cbb-9c2b-bc3beee514c8",
+            "resources": "[{\"accountId\":\"12345123534\",\"type\":\"AWS::IAM::Role\",\"ARN\":\"arn:aws:iam::12345123534:role/okta_ro_role\"}]",
+            "eventType": "AwsApiCall",
+            "recipientAccountId": "111111111111",
+            "sharedEventID": "8d530c6f-b333-40cc-83f4-89b6f8d92944"
+          }
+        }
+      ],
+      "ground_truth_disposition": "benign"
+    }
+  ],
+  "inventory": {
+    "assets": [
+      {
+        "name": "121521347698",
+        "kind": "account",
+        "owner": "cloud-platform",
+        "criticality": "high"
+      },
+      {
+        "name": "111111111111",
+        "kind": "account",
+        "owner": "cloud-platform",
+        "criticality": "high"
+      },
+      {
+        "name": "bhavin_cli",
+        "kind": "user",
+        "owner": "cloud-platform",
+        "criticality": "high"
+      },
+      {
+        "name": "patrick_cli",
+        "kind": "user",
+        "owner": "cloud-platform",
+        "criticality": "high"
+      },
+      {
+        "name": "okta_adm_role",
+        "kind": "user",
+        "owner": "cloud-platform",
+        "criticality": "high"
+      },
+      {
+        "name": "okta_ro_role",
+        "kind": "user",
+        "owner": "cloud-platform",
+        "criticality": "medium"
+      }
+    ]
+  }
+}
