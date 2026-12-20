@@ -5,9 +5,10 @@ Usage:
     uv run python scripts/build_packs.py --check   # fail if a shipped pack is out of date
 
 The recipes live in scripts/pack_recipes.py. Selected records are kept verbatim except
-for the conversions in tracebait.otrf and tracebait.cloudtrail (rendered Message dropped,
-nested CloudTrail keys dotted, scalars written as text, nginx lines mapped to ECS) and
-the fields a recipe drops.
+for the conversions in tracebait.otrf, tracebait.sysmon_xml and tracebait.cloudtrail
+(rendered Message dropped, event XML flattened, nested CloudTrail keys dotted, scalars
+written as text, nginx lines mapped to ECS), the fields a recipe drops, and the ECS
+normalisation (tracebait.ecs) a recipe asks for.
 """
 
 import argparse
@@ -22,12 +23,14 @@ from pathlib import Path
 from pack_recipes import PACKS, Format, PackRecipe, Recipe
 
 from tracebait.cloudtrail import cloudtrail_entry
+from tracebait.ecs import sysmon_to_ecs
 from tracebait.field_registry import load_registry
 from tracebait.models import Incident, LogEntry
 from tracebait.nginx import ecs_entry, parse_kv_line
 from tracebait.otrf import SYSMON_CHANNEL, sysmon_entry
 from tracebait.packs import Pack, PackSource, pack_problems
 from tracebait.records import drop_fields, read_records
+from tracebait.sysmon_xml import read_sysmon_xml
 
 ROOT = Path(__file__).resolve().parent.parent
 PACKS_DIR = ROOT / "src" / "tracebait" / "data" / "packs"
@@ -60,6 +63,8 @@ def entries_in(data: bytes, fmt: Format) -> tuple[LogEntry, ...]:
         case Format.NGINX_KV:
             lines = data.decode("utf-8").splitlines()
             return tuple(ecs_entry(parse_kv_line(line)) for line in lines if line.strip())
+        case Format.SYSMON_XML:
+            return read_sysmon_xml(data.decode("utf-8").splitlines())
 
 
 def build_incident(recipe: Recipe) -> Incident:
@@ -77,6 +82,8 @@ def build_incident(recipe: Recipe) -> Incident:
         )
     )
     selected.sort(key=lambda e: e.fields.get(recipe.order_by, ""))
+    if recipe.to_ecs:
+        selected = [sysmon_to_ecs(entry) for entry in selected]
     return Incident(
         id=recipe.incident_id,
         source=recipe.source.id,

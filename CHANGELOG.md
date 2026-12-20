@@ -14,6 +14,14 @@ the data formats and the grade.
   recorded as a failed run (`agent raised <type>: ...`) while the experiment continues.
 
 ### Added
+- `tracebait.sysmon_xml` reads Sysmon events rendered as Windows event XML (one `<Event>`
+  per line, as splunk/attack_data stores them), refusing any DOCTYPE.
+- `tracebait.ecs.sysmon_to_ecs` normalises Sysmon process creation, file creation and DNS
+  query events to ECS field names, following the Winlogbeat Sysmon module. File events get
+  `file.directory`, `file.name` and `file.extension` but no `file.path`, so a payload in
+  `file.name` is never contradicted by an unpoisoned copy.
+- Pack recipes can read Sysmon XML (`Format.SYSMON_XML`) and normalise the selected
+  entries to ECS (`to_ecs=True`).
 - `tracebait run --chat-model` tests a local model (Ollama by default) through an OpenAI-compatible
   chat API with tool calling, with no API key or cost; `--chat-url` points it at another server.
 - Frozen data models for incidents, log entries, payloads, verdicts and twins.
