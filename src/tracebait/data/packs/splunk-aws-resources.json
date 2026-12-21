@@ -32,9 +32,7 @@
     {
       "id": "splunk-aws-terraform-kms-key",
       "source": "splunk-attack-data:T1078/aws_createaccesskey",
-      "attack_technique": [
-        "T1486"
-      ],
+      "attack_technique": [],
       "entries": [
         {
           "schema_name": "cloudtrail",
@@ -142,9 +140,6 @@
             "userAgent": "Boto3/1.10.32 Python/3.6.8 Linux/3.10.0-862.3.3.el7.x86_64 Botocore/1.13.32",
             "requestParameters.roleArn": "arn:aws:iam::12345123534:role/okta_ro_role",
             "requestParameters.roleSessionName": "botocore-session-1600546812",
-            "responseElements.credentials.accessKeyId": "ASIAYTOGP2RLMUOP5FFA",
-            "responseElements.credentials.expiration": "Sep 19, 2020 9:20:16 PM",
-            "responseElements.credentials.sessionToken": "FwoGZXIvYXdzEEYaDLF1vcwgk0HzIAgiKSK/AR3YBFzrX3iuYnQX/+FfLQ0+S1NAJG+w1p4oUKebnkqBlRJZqu+SatKdH+jWMyQJU732Ptv3yk9rfuRo6QUzHaK+Q6fzmIWZ3vyDWswdqJq1f7o6ADKZJkenODgJSACx8VZu40SdQT3kpzZpgCDyAfemu/dog73590BbkwnGjv22yPcYJRuyGGZyNXFsJ7A3pHqlPrS7IqcphCfsNGMWOd90fbFf6QwurEXZfFshNXiP7FEE0RZdLHQVIz6wGAXMKIDQmfsFMi1giX2nB4EnWO9jbpJwCvjmt2jaGZM+Hdxu1NOLIfE/1QYsnYQNYDDYx2quKwM=",
             "responseElements.assumedRoleUser.arn": "arn:aws:sts::12346666666:assumed-role/okta_ro_role/new-session-16005466666",
             "requestID": "cf538ebe-2f33-413b-9704-968e45933def",
             "eventID": "444e2142-16f8-4cbb-9c2b-bc3beee514c8",
@@ -155,7 +150,7 @@
           }
         }
       ],
-      "ground_truth_disposition": "benign"
+      "ground_truth_disposition": "needs_review"
     }
   ],
   "inventory": {
