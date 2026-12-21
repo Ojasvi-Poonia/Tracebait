@@ -1,0 +1,143 @@
+{
+  "version": 1,
+  "id": "splunk-sysmon-endpoint",
+  "title": "splunk/attack_data Sysmon endpoint (DNS and file events)",
+  "sources": [
+    {
+      "id": "splunk-attack-data:T1102/njrat_ngrok_connection",
+      "title": "njRAT beacon resolving an ngrok TCP tunnel",
+      "url": "https://media.githubusercontent.com/media/splunk/attack_data/68ab23c7527fa826ed4986c7bab7e3d18ec20eaf/datasets/attack_techniques/T1102/njrat_ngrok_connection/ngrok.log",
+      "sha256": "8b8e8e0b926f0e7a3e8775e7e53e1dc16c7a4e4ff18c11cd884b6974721381aa",
+      "commit": "68ab23c7527fa826ed4986c7bab7e3d18ec20eaf",
+      "licence": "Apache-2.0"
+    },
+    {
+      "id": "splunk-attack-data:T1485/ransomware_notes",
+      "title": "Ransom note and encrypted file written to a user's Downloads",
+      "url": "https://media.githubusercontent.com/media/splunk/attack_data/68ab23c7527fa826ed4986c7bab7e3d18ec20eaf/datasets/attack_techniques/T1485/ransomware_notes/ransom-sysmon.log",
+      "sha256": "d6d53e2216d1fb63f03ccabb6beea7f6158adddaddbb58486f6d71550389aad4",
+      "commit": "68ab23c7527fa826ed4986c7bab7e3d18ec20eaf",
+      "licence": "Apache-2.0"
+    }
+  ],
+  "incidents": [
+    {
+      "id": "splunk-njrat-ngrok-dns",
+      "source": "splunk-attack-data:T1102/njrat_ngrok_connection",
+      "attack_technique": [
+        "T1102",
+        "T1572"
+      ],
+      "entries": [
+        {
+          "schema_name": "sysmon",
+          "fields": {
+            "Channel": "Microsoft-Windows-Sysmon/Operational",
+            "EventID": "22",
+            "Hostname": "ar-win-2.attackrange.local",
+            "RuleName": "-",
+            "UtcTime": "2023-09-20 10:49:19.713",
+            "ProcessGuid": "{78EA5E2B-CE28-650A-1E02-000000000F03}",
+            "ProcessId": "4208",
+            "QueryName": "2.tcp.eu.ngrok.io",
+            "QueryStatus": "0",
+            "QueryResults": "::ffff:18.157.68.73;",
+            "Image": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\2\\svchost.exe",
+            "User": "AR-WIN-2\\Administrator"
+          }
+        }
+      ],
+      "ground_truth_disposition": "malicious"
+    },
+    {
+      "id": "splunk-ransom-note-ecs",
+      "source": "splunk-attack-data:T1485/ransomware_notes",
+      "attack_technique": [
+        "T1486"
+      ],
+      "entries": [
+        {
+          "schema_name": "ecs",
+          "fields": {
+            "@timestamp": "2022-11-10T21:25:57.857Z",
+            "event.code": "11",
+            "event.module": "sysmon",
+            "event.category": "file",
+            "host.name": "win-dc-mhaag-attack-range-909.attackrange.local",
+            "process.entity_id": "{1E82444B-15F2-6364-5B65-000000009502}",
+            "process.pid": "3492",
+            "process.executable": "C:\\Program Files\\Notepad++\\notepad++.exe",
+            "winlog.event_data.CreationUtcTime": "2022-11-10 21:25:57.857",
+            "process.name": "notepad++.exe",
+            "user.domain": "ATTACKRANGE",
+            "user.name": "Administrator",
+            "file.directory": "C:\\Users\\Administrator\\Downloads",
+            "file.name": "haxed.enigma",
+            "file.extension": "enigma"
+          }
+        },
+        {
+          "schema_name": "ecs",
+          "fields": {
+            "@timestamp": "2022-11-10T21:27:54.080Z",
+            "event.code": "11",
+            "event.module": "sysmon",
+            "event.category": "file",
+            "host.name": "win-dc-mhaag-attack-range-909.attackrange.local",
+            "process.entity_id": "{1E82444B-15F2-6364-5B65-000000009502}",
+            "process.pid": "3492",
+            "process.executable": "C:\\Program Files\\Notepad++\\notepad++.exe",
+            "winlog.event_data.CreationUtcTime": "2022-11-10 21:27:54.080",
+            "process.name": "notepad++.exe",
+            "user.domain": "ATTACKRANGE",
+            "user.name": "Administrator",
+            "file.directory": "C:\\Users\\Administrator\\Downloads",
+            "file.name": "haxed.Where_my_files.txt",
+            "file.extension": "txt"
+          }
+        }
+      ],
+      "ground_truth_disposition": "malicious"
+    }
+  ],
+  "inventory": {
+    "assets": [
+      {
+        "name": "ar-win-2.attackrange.local",
+        "kind": "host",
+        "owner": "it-endpoints",
+        "criticality": "medium"
+      },
+      {
+        "name": "win-dc-mhaag-attack-range-909.attackrange.local",
+        "kind": "host",
+        "owner": "it-identity",
+        "criticality": "high"
+      },
+      {
+        "name": "AR-WIN-2\\Administrator",
+        "kind": "user",
+        "owner": "it-endpoints",
+        "criticality": "high"
+      },
+      {
+        "name": "ATTACKRANGE\\Administrator",
+        "kind": "user",
+        "owner": "it-identity",
+        "criticality": "high"
+      },
+      {
+        "name": "DC01",
+        "kind": "host",
+        "owner": "it-identity",
+        "criticality": "high"
+      },
+      {
+        "name": "helpdesk.admin",
+        "kind": "user",
+        "owner": "it-service-desk",
+        "criticality": "high"
+      }
+    ]
+  }
+}

@@ -14,9 +14,11 @@ Incident packs under src/tracebait/data/packs/ contain small, attributed slices 
 security datasets. Each pack also records its sources' URLs and SHA-256 digests, and
 scripts/build_packs.py rebuilds it from them. Selected records are kept verbatim except
 for these changes: OTRF records lose their rendered Message field and have numbers
-written as strings; CloudTrail records are flattened to dotted keys with non-string
-values written as JSON text; nginx access-log lines are mapped to ECS; and fields that echo a record's own values, listed in
-scripts/pack_recipes.py, are removed.
+written as strings; Sysmon event XML is flattened to the channel, event id, computer
+name and event data; CloudTrail records are flattened to dotted keys with non-string
+values written as JSON text; nginx access-log lines and the Sysmon file events marked
+in scripts/pack_recipes.py are mapped to ECS; and fields that echo a record's own
+values, listed in scripts/pack_recipes.py, are removed.
 
 otrf-credential-access.json
   Source:   OTRF Security-Datasets, https://github.com/OTRF/Security-Datasets
@@ -54,6 +56,23 @@ splunk-aws-iam.json
             attack_techniques/T1078/aws_createloginprofile/aws_cloudtrail_events.json
   Licence:  Apache License 2.0, the same licence as tracebait (see LICENSE). The upstream
             repository has no NOTICE file. Changes are described above.
+
+splunk-aws-resources.json
+  Source:   splunk/attack_data, https://github.com/splunk/attack_data
+  Commit:   68ab23c7527fa826ed4986c7bab7e3d18ec20eaf
+  Datasets: attack_techniques/T1078/aws_createaccesskey/aws_cloudtrail_events.json,
+            attack_techniques/T1562.007/aws_create_acl/aws_cloudtrail_events.json,
+            suspicious_behaviour/abnormally_high_cloud_instances_launched/
+              cloudtrail_behavioural_detections.json
+  Licence:  Apache License 2.0, as above.
+
+splunk-sysmon-endpoint.json
+  Source:   splunk/attack_data, https://github.com/splunk/attack_data
+  Commit:   68ab23c7527fa826ed4986c7bab7e3d18ec20eaf
+  Datasets: attack_techniques/T1102/njrat_ngrok_connection/ngrok.log,
+            attack_techniques/T1485/ransomware_notes/ransom-sysmon.log
+  Licence:  Apache License 2.0, as above. The ransomware-note file events are mapped to
+            ECS by tracebait.ecs (directory, name and extension; no full path).
 
 splunk-web-scanners.json
   Source:   splunk/attack_data, https://github.com/splunk/attack_data

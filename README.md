@@ -231,6 +231,8 @@ is never edited by hand.
 | `otrf-credential-access` | OTRF Security-Datasets (MIT) | lsass dump via comsvcs.dll (T1003.001), SAM copy via esentutl (T1003.002) |
 | `splunk-aws-iam` | splunk/attack_data (Apache-2.0) | CloudTrail CreateAccessKey for another user; CreateLoginProfile followed by that user's console login (T1078) |
 | `splunk-web-scanners` | splunk/attack_data (Apache-2.0) | **Benign**: requests from the Censys and NetSystemsResearch research scanners to a public nginx server, mapped to ECS |
+| `splunk-sysmon-endpoint` | splunk/attack_data (Apache-2.0) | njRAT beacon resolving an ngrok tunnel (Sysmon DNS query, T1102); ransom note and encrypted file written to Downloads (Sysmon file events normalised to ECS, T1486) |
+| `splunk-aws-resources` | splunk/attack_data (Apache-2.0) | **Benign**: a Terraform-built KMS key and security group; **needs review**: an SDK session on a read-only role, recorded during an instance-launch spike (CloudTrail `description`, `groupDescription` and `roleSessionName`) |
 
 Each pack also ships an inventory of the lab organisation's assets: the hosts, users, IPs
 and accounts its incidents mention, plus a few critical ones (a domain controller, a web
