@@ -18,6 +18,7 @@ class Format(StrEnum):
     OTRF_ZIP = "otrf_zip"  # a zip holding one JSON Lines export of Windows event logs
     CLOUDTRAIL_JSONL = "cloudtrail_jsonl"  # one CloudTrail record per line
     NGINX_KV = "nginx_kv"  # nginx access log, one key="value" line per request
+    SYSMON_XML = "sysmon_xml"  # Sysmon events as Windows event XML, one <Event> per line
 
 
 @dataclass(frozen=True)
@@ -40,6 +41,8 @@ class Recipe:
     disposition: Disposition
     order_by: str  # the timestamp field entries are sorted on
     select: tuple[Select, ...]
+    # Normalise the selected Sysmon entries to ECS (tracebait.ecs) after selecting them.
+    to_ecs: bool = False
 
 
 @dataclass(frozen=True)
