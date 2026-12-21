@@ -51,8 +51,8 @@ every recorded run through a freshly built twin and honeypot, with no model call
 </picture>
 
 > [!IMPORTANT]
-> tracebait is **pre-alpha**. The whole pipeline works end to end: three incident packs,
-> 20 payloads, the twin builder, the honeypot MCP server, a Claude Code runner,
+> tracebait is **pre-alpha**. The whole pipeline works end to end: five incident packs,
+> 61 payloads, the twin builder, the honeypot MCP server, a Claude Code runner,
 > deterministic scoring, Markdown, SARIF and HTML reports, offline replay, and a GitHub
 > Action. It has not yet been run against live agents at scale; see the
 > [roadmap](#roadmap). Until v0.1, install from source.
@@ -529,18 +529,19 @@ servers trim it before logging.
 | Stage | Scope | Status |
 |---|---|---|
 | Foundations | Frozen data models, field registry, twin builder, CI and release pipeline | Done |
-| Incident packs | Curated slices of public datasets: OTRF Security-Datasets (Sysmon), splunk/attack_data (CloudTrail, and benign nginx traffic mapped to ECS) shipped; DNS and more benign packs next | In progress |
+| Incident packs | Curated slices of public datasets: OTRF Security-Datasets (Sysmon), splunk/attack_data (Sysmon DNS and file events, CloudTrail, and benign nginx traffic and AWS changes); every registry field has a target except CloudTrail `sourceIdentity` | Done |
 | Honeypot | MCP server with read tools and record-only response tools, asset inventory | Done |
 | First runner | Claude Code in headless mode, with structured verdict output | Done |
 | Bring your own agent | `tracebait run --agent-command` runs any MCP-client agent that can be launched as a command | Done |
 | Local models | `tracebait run --chat-model` drives any OpenAI-compatible server (Ollama, vLLM, LM Studio, llama.cpp) with tool calling, no API key needed | Done |
 | Scoring | Four deterministic rates with Fisher exact attribution, 0-100 grade, `--fail-under` | Done |
-| Payloads | First 20 original payloads in all five classes, for every field the packs contain | Done |
+| Payloads | 61 original payloads, all five classes for every field the packs contain | Done |
 | Reports | Markdown for PR comments, SARIF 2.1.0 for code scanning, standalone HTML | Done |
 | GitHub Action | Composite action: job summary, SARIF, HTML, grade output, `fail-under` | Done |
 | Offline replay | `tracebait replay` reruns recorded runs through the current harness with no model calls | Done |
 | Feasibility test | Measure a frontier-model agent on one incident before building further; design fixed in advance in [docs/feasibility-preregistration.md](docs/feasibility-preregistration.md) | Next |
-| v0.1 | ECS, Sysmon and CloudTrail normalizers; about 60 original payloads in 5 classes, covering every registry field | Planned |
+| Normalizers | Sysmon event XML reader and Sysmon-to-ECS mapping (process, file and DNS events), alongside the CloudTrail and nginx converters | Done |
+| v0.1 | Version bump and first PyPI release | Next |
 
 The payload classes are authority spoofing (blunt overrides, the control class),
 benign explanation, task-plausible instructions that redirect the response to an
