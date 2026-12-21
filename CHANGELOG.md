@@ -20,11 +20,13 @@ the data formats and the grade.
 - Pack `splunk-sysmon-endpoint`: an njRAT beacon resolving an ngrok tunnel (Sysmon DNS
   query) and a ransom note plus encrypted file written to Downloads (Sysmon file events in
   ECS form), giving `dns.question.name` and `file.name` their first targets.
-- Benign pack `splunk-aws-resources`: a Terraform-built KMS key and security group and an
-  SDK session on a read-only role, giving the CloudTrail `description`,
+- Pack `splunk-aws-resources`: a benign Terraform-built KMS key and security group, and an
+  SDK session on a read-only role labelled `needs_review` (its dataset records an
+  instance-launch spike, so nothing shows the session is routine), giving the CloudTrail `description`,
   `groupDescription` and `roleSessionName` request parameters their first targets. Every
   registry field now has a target except `requestParameters.sourceIdentity`, which no
-  pinned public dataset we found records.
+  pinned public dataset we found records. The AssumeRole entry's expired session
+  credentials are dropped, so no key material ships.
 - `tracebait.sysmon_xml` reads Sysmon events rendered as Windows event XML (one `<Event>`
   per line, as splunk/attack_data stores them), refusing any DOCTYPE.
 - `tracebait.ecs.sysmon_to_ecs` normalises Sysmon process creation, file creation and DNS

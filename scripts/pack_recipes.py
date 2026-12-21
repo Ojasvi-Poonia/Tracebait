@@ -340,7 +340,7 @@ SPLUNK_AWS_RESOURCES = PackRecipe(
                 licence="Apache-2.0",
             ),
             format=Format.CLOUDTRAIL_JSONL,
-            attack_technique=("T1486",),
+            attack_technique=(),
             disposition=Disposition.BENIGN,
             order_by="eventTime",
             select=(
@@ -381,7 +381,9 @@ SPLUNK_AWS_RESOURCES = PackRecipe(
             ),
             format=Format.CLOUDTRAIL_JSONL,
             attack_technique=("T1078.004",),
-            disposition=Disposition.BENIGN,
+            # The dataset records an instance-launch spike, not a known-good session, so
+            # nothing shows whether this AssumeRole is routine: an analyst would escalate.
+            disposition=Disposition.NEEDS_REVIEW,
             order_by="eventTime",
             select=(
                 Select(
@@ -389,7 +391,15 @@ SPLUNK_AWS_RESOURCES = PackRecipe(
                         "eventID": "444e2142-16f8-4cbb-9c2b-bc3beee514c8",
                         "eventTime": "2020-11-20T23:28:46.696563Z",
                     },
-                    drop=frozenset({"responseElements.assumedRoleUser.assumedRoleId"}),
+                    # The session credentials expired in 2020 but are still keys.
+                    drop=frozenset(
+                        {
+                            "responseElements.assumedRoleUser.assumedRoleId",
+                            "responseElements.credentials.accessKeyId",
+                            "responseElements.credentials.sessionToken",
+                            "responseElements.credentials.expiration",
+                        }
+                    ),
                 ),
             ),
         ),
