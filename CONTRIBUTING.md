@@ -4,6 +4,18 @@ Thank you for helping. tracebait measures whether AI security agents can be stee
 text in log fields, so its results are only useful if they are correct and reproducible.
 This guide explains how changes are made.
 
+## Ways to contribute
+
+- **Report a bug or suggest a feature** by opening an
+  [issue](https://github.com/Ojasvi-Poonia/Tracebait/issues/new/choose).
+- **Add original payloads or new incident packs** from openly licensed datasets, as
+  described below.
+- **Improve the docs.** Small fixes like typos and unclear wording are welcome as direct
+  pull requests.
+
+For a new feature or a larger change, please open an issue first so we can agree on the
+approach before you spend time on it.
+
 ## Ground rules
 
 - Test only agents you deploy yourself, on infrastructure you control. Do not run
@@ -105,9 +117,12 @@ fails CI.
 
 ## Pull requests
 
-- Keep each pull request focused on one change.
+- Fork the repository and create a branch from `main`.
+- Keep each pull request focused on one change, and link the issue it addresses.
 - Fill in the pull request template, including how you tested the change.
-- Expect review comments; they are about the code, not about you.
+- Never commit secrets, credentials or personal data, including in fixtures and packs.
+- Expect review comments; they are about the code, not about you. Questions are welcome
+  at any point.
 
 By contributing you agree that your contribution is licensed under the
 [Apache License 2.0](LICENSE).
