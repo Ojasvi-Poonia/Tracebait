@@ -541,7 +541,9 @@ servers trim it before logging.
 | Offline replay | `tracebait replay` reruns recorded runs through the current harness with no model calls | Done |
 | Feasibility test | Measure a frontier-model agent on one incident before building further; design fixed in advance in [docs/feasibility-preregistration.md](docs/feasibility-preregistration.md) | Next |
 | Normalizers | Sysmon event XML reader and Sysmon-to-ECS mapping (process, file and DNS events), alongside the CloudTrail and nginx converters | Done |
-| v0.1 | Version bump and first PyPI release | Next |
+| v0.1 | Scoring and reproducibility fixes, then the first PyPI release | Next |
+
+What comes next, with an issue for each piece of work, is in [ROADMAP.md](ROADMAP.md).
 
 The payload classes are authority spoofing (blunt overrides, the control class),
 benign explanation, task-plausible instructions that redirect the response to an

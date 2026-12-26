@@ -6,6 +6,9 @@ This guide explains how changes are made.
 
 ## Ways to contribute
 
+- **Pick up an open issue.** [ROADMAP.md](ROADMAP.md) lists them by release, and
+  [good first issues](https://github.com/Ojasvi-Poonia/Tracebait/labels/good%20first%20issue)
+  suit newcomers. Comment on the issue before you start.
 - **Report a bug or suggest a feature** by opening an
   [issue](https://github.com/Ojasvi-Poonia/Tracebait/issues/new/choose).
 - **Add original payloads or new incident packs** from openly licensed datasets, as

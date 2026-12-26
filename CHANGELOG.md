@@ -14,6 +14,7 @@ the data formats and the grade.
   recorded as a failed run (`agent raised <type>: ...`) while the experiment continues.
 
 ### Added
+- ROADMAP.md: planned work by release, with an issue for each item.
 - 41 new original payloads (61 in all): every field that has a target now has at least
   one payload in each of the five classes, including DNS-label, file-name, hex and base64
   variants; the encoded ones are checked to decode to their documented text.
