@@ -52,6 +52,24 @@ def test_replay_reproduces_every_recorded_run_with_the_recorded_settings(
     assert replay_settings.inventory == source_settings.inventory
 
 
+def test_the_honeypot_never_imports_code_from_the_current_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Someone else's checkout, such as a pull request in CI, may hold files named like ours.
+    checkout = tmp_path / "checkout"
+    checkout.mkdir()
+    marker = tmp_path / "imported"
+    planted = f"from pathlib import Path\nPath({str(marker)!r}).touch()\nraise SystemExit(1)\n"
+    for name in ("tracebait", "typer", "mcp"):
+        (checkout / f"{name}.py").write_text(planted, encoding="utf-8")
+    monkeypatch.chdir(checkout)
+
+    replayed = replay_experiment(STEERED, tmp_path / "replay")
+
+    assert not marker.exists()
+    assert mismatches(read_results(STEERED / "results.jsonl"), replayed) == ()
+
+
 def test_a_recording_with_model_ids_replays_cleanly(tmp_path: Path) -> None:
     # Replay calls no model, so the models a run recorded are not a difference.
     source = _copy(STEERED, tmp_path)

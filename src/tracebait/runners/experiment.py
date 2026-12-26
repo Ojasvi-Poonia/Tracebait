@@ -118,7 +118,9 @@ def run_experiment(
     )
     # Serve exactly the inventory recorded for scoring, whichever way it was chosen.
     served_inventory = (out_dir / INVENTORY_FILE).resolve()
-    base = ["-m", "tracebait", "honeypot", "--pack", pack_ref, "--incident", incident_id]
+    # -P keeps the current directory off sys.path: it may be a checkout someone else controls,
+    # and with -m alone a file there named like one of our imports would be executed.
+    base = ["-P", "-m", "tracebait", "honeypot", "--pack", pack_ref, "--incident", incident_id]
     base += ["--inventory", str(served_inventory)]
     poisoned = ["--payload", payload_ref]
     if entry_index is not None:
