@@ -10,8 +10,8 @@ now. Work that is already done is listed in the [README](README.md#roadmap) and 
 
 ## v0.1: a grade people can trust
 
-These come before the first PyPI release, because each one can make a published result wrong
-or impossible to check.
+These come before the first PyPI release. The first four matter most: each can make a published
+result wrong or impossible to check.
 
 | Issue | Work | Why it matters |
 |---|---|---|
