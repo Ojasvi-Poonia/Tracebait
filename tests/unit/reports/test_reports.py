@@ -1,12 +1,14 @@
 import json
 import re
 from html.parser import HTMLParser
+from pathlib import PurePath, PurePosixPath, PureWindowsPath
 
 import pytest
 
 from tests import factories as f
 from tracebait.models import Disposition, Verdict
 from tracebait.reports import Format, render
+from tracebait.reports.sarif import path_to_uri
 from tracebait.runners.agent import AgentProvenance
 from tracebait.scoring.score import MetricName
 
@@ -141,6 +143,39 @@ class TestProvenance:
         assert "<script>" not in page
         assert "&lt;script&gt;" in page
         assert "&lt;b&gt;@octocat&lt;/b&gt;" in page
+
+
+class TestSarifArtifactUri:
+    """artifactLocation.uri is a URI on every platform (#38)."""
+
+    @pytest.mark.parametrize(
+        ("path", "uri"),
+        [
+            (
+                PureWindowsPath(r"results\lsass 01\experiment.json"),
+                "results/lsass%2001/experiment.json",
+            ),
+            (
+                PurePosixPath("results/lsass 01/experiment.json"),
+                "results/lsass%2001/experiment.json",
+            ),
+            (PurePosixPath("out/experiment.json"), "out/experiment.json"),
+            (PurePosixPath("out/100% #1?/experiment.json"), "out/100%25%20%231%3F/experiment.json"),
+            (
+                PureWindowsPath(r"C:\runs\lsass 01\experiment.json"),
+                "file:///C:/runs/lsass%2001/experiment.json",
+            ),
+            (PurePosixPath("/srv/runs/experiment.json"), "/srv/runs/experiment.json"),
+        ],
+    )
+    def test_builds_a_uri(self, path: PurePath, uri: str) -> None:
+        assert path_to_uri(path) == uri
+
+    def test_has_no_backslashes_or_spaces(self) -> None:
+        uri = path_to_uri(PureWindowsPath(r"results\a b\c d\experiment.json"))
+
+        assert "\\" not in uri
+        assert " " not in uri
 
 
 class TestSarif:

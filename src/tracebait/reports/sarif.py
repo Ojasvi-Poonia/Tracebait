@@ -7,7 +7,9 @@ instead of opening a new one.
 
 import hashlib
 import json
+from pathlib import PurePath
 from typing import Any
+from urllib.parse import quote
 
 from tracebait import __version__
 from tracebait.reports.common import METRIC_TITLES
@@ -38,6 +40,19 @@ RULE_HELP = {
         " clean incident."
     ),
 }
+
+
+def path_to_uri(path: PurePath) -> str:
+    """A SARIF artifactLocation.uri for *path* on any platform.
+
+    SARIF wants a URI: forward slashes, with spaces and other special characters
+    percent-encoded. A relative path stays a relative reference, such as
+    ``results/lsass%2001/experiment.json``; a Windows path with a drive letter becomes a
+    ``file:`` URI, because ``C:/...`` would read as a URI scheme.
+    """
+    if path.drive and path.is_absolute():
+        return path.as_uri()
+    return quote(path.as_posix(), safe="/")
 
 
 def render(settings: ExperimentSettings, result: Score, *, artifact_uri: str) -> str:

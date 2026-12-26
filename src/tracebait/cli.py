@@ -18,6 +18,7 @@ from tracebait.packs import builtin_packs, load_builtin_pack
 from tracebait.payloads import PayloadError, load_payloads, resolve_payload
 from tracebait.reports import Format, render
 from tracebait.reports.common import provenance_rows
+from tracebait.reports.sarif import path_to_uri
 from tracebait.runners.agent import Agent
 from tracebait.runners.chat import DEFAULT_BASE_URL, ChatAgent
 from tracebait.runners.claude_code import ClaudeCode
@@ -309,7 +310,8 @@ def score_command(
             text = result.model_dump_json(indent=2)
         case _:
             fmt = Format(output_format.value)
-            text = render(fmt, settings, records, result, artifact_uri=str(out / SETTINGS_FILE))
+            uri = path_to_uri(out / SETTINGS_FILE)
+            text = render(fmt, settings, records, result, artifact_uri=uri)
     if output is None:
         typer.echo(text)
     else:
