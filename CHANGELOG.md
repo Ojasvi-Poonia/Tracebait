@@ -7,6 +7,12 @@ the data formats and the grade.
 
 ## [Unreleased]
 
+### Security
+- `tracebait run` and `tracebait replay` no longer let the honeypot process import Python
+  files from the directory it starts in. Before, running `tracebait replay` (or the GitHub
+  Action with `replay: true`) inside a checkout someone else controls could execute code
+  from it.
+
 ### Fixed
 - An agent reply that cannot be parsed no longer ends an experiment mid-run. A fenced block
   that is not JSON, a number too long to read, JSON nested too deeply or an unusable cost
