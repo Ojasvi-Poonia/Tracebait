@@ -658,6 +658,8 @@ src/tracebait/
   packs.py            incident packs: provenance, loading and readiness checks
   records.py          reads JSON Lines exports and drops echoed fields
   otrf.py             converts OTRF Security-Datasets Sysmon records to log entries
+  sysmon_xml.py       reads Sysmon events rendered as Windows event XML
+  ecs.py              maps Sysmon log entries to ECS field names
   cloudtrail.py       flattens CloudTrail records to dotted keys
   nginx.py            maps nginx key="value" access logs to ECS
   honeypot/           MCP server: read views, asset inventory, action recorder
