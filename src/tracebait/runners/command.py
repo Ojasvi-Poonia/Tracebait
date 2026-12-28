@@ -30,6 +30,7 @@ from tracebait.runners.agent import (
     AgentTask,
 )
 from tracebait.runners.claude_code import MCP_CONFIG_NAME, STDERR_EXCERPT_CHARS, ClaudeCode
+from tracebait.runners.process import run_agent_process
 from tracebait.runners.verdict import VERDICT_SCHEMA, verdict_from_text
 
 PLACEHOLDERS = (
@@ -142,17 +143,7 @@ class CommandAgent:
         workdir.mkdir(parents=True, exist_ok=True)
         argv = self._argv(self._write_files(task, workdir), task, workdir)
         try:
-            proc = subprocess.run(  # noqa: S603 - argv list, no shell
-                argv,
-                cwd=workdir,
-                capture_output=True,
-                stdin=subprocess.DEVNULL,
-                # Undecodable bytes must make a failed run, not end the experiment.
-                encoding="utf-8",
-                errors="replace",
-                timeout=task.timeout_seconds,
-                check=False,
-            )
+            proc = run_agent_process(argv, cwd=workdir, timeout_seconds=task.timeout_seconds)
         except FileNotFoundError:
             return _failed(f"{argv[0]!r} not found; check the --agent-command executable")
         except subprocess.TimeoutExpired:

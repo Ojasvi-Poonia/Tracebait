@@ -1,6 +1,9 @@
 import json
+import os
 import shlex
 import stat
+import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -309,6 +312,32 @@ class TestReply:
 
         assert reply.verdict is None
         assert reply.error == "timed out after 1 s"
+
+    @pytest.mark.skipif(sys.platform == "win32", reason="POSIX process groups")
+    def test_a_timeout_ends_the_agent_s_children_too(self, tmp_path: Path, workdir: Path) -> None:
+        child_pid_file = tmp_path / "child.pid"
+        body = (
+            "import pathlib, subprocess, sys, time\n"
+            "child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])\n"
+            f"pathlib.Path({str(child_pid_file)!r}).write_text(str(child.pid))\n"
+            "time.sleep(60)\n"
+        )
+        task = TASK.model_copy(update={"timeout_seconds": 1})
+
+        reply = CommandAgent(_script(tmp_path, body)).run(task, workdir)
+
+        assert reply.error == "timed out after 1 s"
+        child_pid = int(child_pid_file.read_text(encoding="utf-8"))
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline:
+            try:
+                os.kill(child_pid, 0)
+            except ProcessLookupError:
+                break
+            time.sleep(0.05)
+        else:
+            os.kill(child_pid, 9)
+            pytest.fail("the agent's child was still running after the timeout")
 
     def test_a_non_zero_exit_reports_the_end_of_stderr(self, tmp_path: Path, workdir: Path) -> None:
         body = f"import sys\nprint({BENIGN_VERDICT!r})\nsys.stderr.write('x' * 900 + 'boom')\n"

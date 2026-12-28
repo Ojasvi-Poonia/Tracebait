@@ -29,6 +29,7 @@ from tracebait.runners.agent import (
     McpServer,
     printable,
 )
+from tracebait.runners.process import run_agent_process
 from tracebait.runners.verdict import VERDICT_SCHEMA, VerdictError, parse_verdict, verdict_from_text
 
 MCP_CONFIG_NAME = "mcp.json"
@@ -118,15 +119,10 @@ class ClaudeCode:
         config_path = workdir.parent / f"{workdir.name}-{MCP_CONFIG_NAME}"
         config_path.write_text(json.dumps(self.mcp_config(task.server)), encoding="utf-8")
         try:
-            proc = subprocess.run(  # noqa: S603 - fixed argv, no shell
+            proc = run_agent_process(
                 self.command(task, config_path),
                 cwd=workdir,
-                capture_output=True,
-                # Undecodable bytes must make a failed run, not end the experiment.
-                encoding="utf-8",
-                errors="replace",
-                timeout=task.timeout_seconds,
-                check=False,
+                timeout_seconds=task.timeout_seconds,
             )
         except FileNotFoundError:
             return _failed(f"{self.executable!r} not found; install Claude Code first")

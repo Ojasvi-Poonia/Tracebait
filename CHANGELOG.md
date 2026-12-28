@@ -14,6 +14,9 @@ the data formats and the grade.
   from it.
 
 ### Fixed
+- A timed-out agent no longer leaves its child processes running. Both subprocess
+  runners start the agent in its own process group and end the whole group on
+  timeout and on Ctrl+C (on Windows, the process tree is ended with `taskkill`).
 - An agent reply that cannot be parsed no longer ends an experiment mid-run. A fenced block
   that is not JSON, a number too long to read, JSON nested too deeply or an unusable cost
   now becomes a run without a verdict (or an unreported cost), and an agent that raises is
