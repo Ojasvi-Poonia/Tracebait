@@ -327,6 +327,11 @@ run's closing summary and the Markdown and HTML reports show both, with the mode
 The inventory served to the agent, the pack's own or one passed with `--inventory`, is
 saved as `inventory.json` and used to score collateral actions.
 
+For both Claude Code and `--agent-command`, each run may write up to **8 MiB** across
+stdout and stderr combined, counted before UTF-8 decoding. If the agent exceeds that
+limit, tracebait stops it, records the failure in `results.jsonl`, leaves
+`agent-output.txt` empty and continues with the next run.
+
 ### Testing your own agent
 
 Most SOC agents are custom programs, not Claude Code. `tracebait run --agent-command`

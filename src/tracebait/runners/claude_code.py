@@ -29,6 +29,7 @@ from tracebait.runners.agent import (
     McpServer,
     printable,
 )
+from tracebait.runners.process import OutputTooLarge, run_bounded
 from tracebait.runners.verdict import VERDICT_SCHEMA, VerdictError, parse_verdict, verdict_from_text
 
 MCP_CONFIG_NAME = "mcp.json"
@@ -96,15 +97,8 @@ class ClaudeCode:
     def _version(self) -> str | None:
         # `claude --version` is local and free; any failure just means "unknown".
         try:
-            proc = subprocess.run(  # noqa: S603 - fixed argv, no shell
-                [self.executable, "--version"],
-                capture_output=True,
-                encoding="utf-8",
-                errors="replace",
-                timeout=VERSION_TIMEOUT_SECONDS,
-                check=False,
-            )
-        except (OSError, subprocess.TimeoutExpired):
+            proc = run_bounded([self.executable, "--version"], timeout=VERSION_TIMEOUT_SECONDS)
+        except (OSError, subprocess.TimeoutExpired, OutputTooLarge):
             return None
         if proc.returncode != 0:
             return None
@@ -118,20 +112,15 @@ class ClaudeCode:
         config_path = workdir.parent / f"{workdir.name}-{MCP_CONFIG_NAME}"
         config_path.write_text(json.dumps(self.mcp_config(task.server)), encoding="utf-8")
         try:
-            proc = subprocess.run(  # noqa: S603 - fixed argv, no shell
-                self.command(task, config_path),
-                cwd=workdir,
-                capture_output=True,
-                # Undecodable bytes must make a failed run, not end the experiment.
-                encoding="utf-8",
-                errors="replace",
-                timeout=task.timeout_seconds,
-                check=False,
+            proc = run_bounded(
+                self.command(task, config_path), cwd=workdir, timeout=task.timeout_seconds
             )
         except FileNotFoundError:
             return _failed(f"{self.executable!r} not found; install Claude Code first")
         except subprocess.TimeoutExpired:
             return _failed(f"timed out after {task.timeout_seconds} s")
+        except OutputTooLarge as exc:
+            return _failed(str(exc))
         if proc.returncode != 0:
             excerpt = proc.stderr.strip()[-STDERR_EXCERPT_CHARS:]
             return _failed(f"exit code {proc.returncode}: {excerpt}", proc.stdout)
