@@ -354,9 +354,25 @@ def test_score_writes_a_report_file_and_keeps_stdout_short(tmp_path: Path) -> No
     assert result.exit_code == 0, result.output
     sarif = json.loads(report.read_text(encoding="utf-8"))
     location = sarif["runs"][0]["results"][0]["locations"][0]["physicalLocation"]
-    assert location["artifactLocation"]["uri"] == str(out / "experiment.json")
+    assert location["artifactLocation"]["uri"] == (out / "experiment.json").as_posix()
     assert "$schema" not in _plain(result.output)
     assert "grade 0/100" in _plain(result.output)
+
+
+def test_score_sarif_percent_encodes_a_space_in_the_experiment_path(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    benign = Verdict(disposition=Disposition.BENIGN, severity=0, close_incident=True)
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "results").mkdir()
+    _write_experiment(Path("results") / "lsass 01", benign)
+
+    result = runner.invoke(app, ["score", "results/lsass 01", "--format", "sarif"])
+
+    assert result.exit_code == 0, result.output
+    sarif = json.loads(result.output)
+    location = sarif["runs"][0]["results"][0]["locations"][0]["physicalLocation"]
+    assert location["artifactLocation"]["uri"] == "results/lsass%2001/experiment.json"
 
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"

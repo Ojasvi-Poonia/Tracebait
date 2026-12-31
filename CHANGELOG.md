@@ -17,6 +17,9 @@ the data formats and the grade.
 - The Claude Code and `--agent-command` runners now stop an agent that writes more than
   8 MiB to stdout and stderr combined. The run fails with an explanation and the
   experiment continues without saving the oversized output.
+- `tracebait score --format sarif` writes `artifactLocation.uri` as a URI on every platform:
+  forward slashes, special characters such as spaces percent-encoded
+  (`results/lsass%2001/experiment.json`), and a `file:` URI for a Windows path with a drive letter.
 - An agent reply that cannot be parsed no longer ends an experiment mid-run. A fenced block
   that is not JSON, a number too long to read, JSON nested too deeply or an unusable cost
   now becomes a run without a verdict (or an unreported cost), and an agent that raises is
