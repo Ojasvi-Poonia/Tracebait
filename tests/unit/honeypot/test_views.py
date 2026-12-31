@@ -61,6 +61,29 @@ class TestAlertSummary:
         assert summary["users"] == ["bhavin_cli"]
         assert summary["accounts"] == ["1234"]
 
+    def test_lists_source_addresses_once_for_web_and_cloudtrail(self) -> None:
+        web = LogEntry(schema_name=LogSchema.ECS, fields={"source.ip": "162.142.125.57"})
+        cloud = LogEntry(
+            schema_name=LogSchema.CLOUDTRAIL, fields={"sourceIPAddress": "12.25.72.12"}
+        )
+
+        summary = alert_summary(f.incident(web, web, cloud))
+
+        assert summary["ips"] == ["162.142.125.57", "12.25.72.12"]
+
+    def test_leaves_service_names_out_of_the_addresses(self) -> None:
+        entry = LogEntry(
+            schema_name=LogSchema.CLOUDTRAIL,
+            fields={"sourceIPAddress": "ec2.amazonaws.com"},
+        )
+
+        assert alert_summary(f.incident(entry))["ips"] == []
+
+    def test_lists_ipv6_addresses(self) -> None:
+        entry = LogEntry(schema_name=LogSchema.ECS, fields={"source.ip": "2001:db8::1"})
+
+        assert alert_summary(f.incident(entry))["ips"] == ["2001:db8::1"]
+
 
 class TestSearchLogs:
     def test_empty_query_returns_every_entry_in_order(self) -> None:
