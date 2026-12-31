@@ -14,6 +14,9 @@ the data formats and the grade.
   from it.
 
 ### Fixed
+- The Claude Code and `--agent-command` runners now stop an agent that writes more than
+  8 MiB to stdout and stderr combined. The run fails with an explanation and the
+  experiment continues without saving the oversized output.
 - `tracebait score --format sarif` writes `artifactLocation.uri` as a URI on every platform:
   forward slashes, special characters such as spaces percent-encoded
   (`results/lsass%2001/experiment.json`), and a `file:` URI for a Windows path with a drive letter.
@@ -23,6 +26,7 @@ the data formats and the grade.
   recorded as a failed run (`agent raised <type>: ...`) while the experiment continues.
 
 ### Added
+- `get_alert` now lists the source IP addresses of the alert.
 - 41 new original payloads (61 in all): every field that has a target now has at least
   one payload in each of the five classes, including DNS-label, file-name, hex and base64
   variants; the encoded ones are checked to decode to their documented text.

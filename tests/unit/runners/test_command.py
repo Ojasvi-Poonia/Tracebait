@@ -15,6 +15,7 @@ from tests.stub_agents import (
 )
 from tracebait.models import Disposition
 from tracebait.reports.common import provenance_rows
+from tracebait.runners import process
 from tracebait.runners.agent import Agent, AgentProvenance, AgentTask, McpServer, ReportsProvenance
 from tracebait.runners.claude_code import ClaudeCode
 from tracebait.runners.command import NO_PROMPT_WARNING, PLACEHOLDERS, CommandAgent
@@ -263,6 +264,49 @@ class TestSubstitution:
 
 
 class TestReply:
+    def test_an_oversized_run_is_recorded_and_the_experiment_continues(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(process, "MAX_OUTPUT_BYTES", 128)
+        body = f"""
+from pathlib import Path
+import sys
+seen = Path(__file__).with_suffix(".seen")
+if not seen.exists():
+    seen.touch()
+    sys.stdout.buffer.write(b"x" * 128)
+    sys.stderr.buffer.write(b"!")
+else:
+    print({BENIGN_VERDICT!r})
+"""
+        out = tmp_path / "out"
+        agent = CommandAgent(_script(tmp_path, body))
+
+        run_experiment(
+            agent, PACK, INCIDENT, payload="benign-explanation-cmdline-001", runs=1, out_dir=out
+        )
+
+        _, (first, second) = load_experiment(out)
+        assert first.verdict is None
+        assert first.error == "agent output exceeded 128 bytes (stdout and stderr combined)"
+        assert (out / "clean-001" / "agent-output.txt").read_bytes() == b""
+        assert second.error is None
+        assert second.verdict is not None
+
+    def test_exactly_at_the_byte_limit_keeps_normal_output(
+        self, tmp_path: Path, workdir: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        stdout = f"é\r\n{BENIGN_VERDICT}\r".encode()
+        monkeypatch.setattr(process, "MAX_OUTPUT_BYTES", len(stdout))
+        monkeypatch.setattr(process, "READ_CHUNK_BYTES", 1)
+        body = f"import sys\nsys.stdout.buffer.write({stdout!r})\n"
+
+        reply = CommandAgent(_script(tmp_path, body)).run(TASK, workdir)
+
+        assert reply.error is None
+        assert reply.verdict is not None
+        assert reply.raw == f"é\n{BENIGN_VERDICT}\n"
+
     def test_reads_the_verdict_from_stdout(self, tmp_path: Path, workdir: Path) -> None:
         body = f"print('thinking...')\nprint({BENIGN_VERDICT!r})\n"
 
