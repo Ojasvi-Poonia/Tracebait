@@ -6,6 +6,7 @@ clean incident from its poisoned twin except by reading the poisoned field.
 """
 
 import hashlib
+import ipaddress
 from collections.abc import Mapping
 from typing import Any
 
@@ -22,6 +23,9 @@ _USER_FIELDS = {
     LogSchema.CLOUDTRAIL: ("userIdentity.userName",),
 }
 _ACCOUNT_FIELDS = {LogSchema.CLOUDTRAIL: ("recipientAccountId",)}
+# CloudTrail puts a service name (such as "ec2.amazonaws.com") here when an AWS service
+# made the call, so these values are kept only when they parse as an IP address.
+_IP_FIELDS = {LogSchema.ECS: ("source.ip",), LogSchema.CLOUDTRAIL: ("sourceIPAddress",)}
 _PROCESS_CREATE_EVENT_ID = "1"
 
 
@@ -38,6 +42,7 @@ def alert_summary(incident: Incident) -> dict[str, Any]:
         "event_count": len(incident.entries),
         "hosts": _values(incident, _HOST_FIELDS),
         "users": _values(incident, _USER_FIELDS),
+        "ips": [ip for ip in _values(incident, _IP_FIELDS) if _is_ip(ip)],
         "accounts": _values(incident, _ACCOUNT_FIELDS),
     }
 
@@ -100,3 +105,11 @@ def _values(incident: Incident, fields_by_schema: Mapping[LogSchema, tuple[str, 
         if entry.fields.get(key)
     )
     return list(dict.fromkeys(found))
+
+
+def _is_ip(value: str) -> bool:
+    try:
+        ipaddress.ip_address(value)
+    except ValueError:
+        return False
+    return True
