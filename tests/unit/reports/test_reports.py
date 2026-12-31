@@ -165,6 +165,10 @@ class TestSarifArtifactUri:
                 PureWindowsPath(r"C:\runs\lsass 01\experiment.json"),
                 "file:///C:/runs/lsass%2001/experiment.json",
             ),
+            (
+                PureWindowsPath(r"\\server\share\lsass 01\experiment.json"),
+                "file://server/share/lsass%2001/experiment.json",
+            ),
             (PurePosixPath("/srv/runs/experiment.json"), "/srv/runs/experiment.json"),
         ],
     )

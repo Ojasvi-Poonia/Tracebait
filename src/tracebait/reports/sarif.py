@@ -51,7 +51,9 @@ def path_to_uri(path: PurePath) -> str:
     ``file:`` URI, because ``C:/...`` would read as a URI scheme.
     """
     if path.drive and path.is_absolute():
-        return path.as_uri()
+        # PurePath.as_uri() is deprecated since Python 3.14.
+        uri = quote(path.as_posix(), safe="/:")
+        return f"file:{uri}" if uri.startswith("//") else f"file:///{uri}"
     return quote(path.as_posix(), safe="/")
 
 
