@@ -39,6 +39,14 @@ def test_lists_every_registry_field() -> None:
         assert f"`{name}`" in README, name
 
 
+def test_the_file_tree_lists_every_module() -> None:
+    tree = re.search(r"```text\nsrc/tracebait/\n(.*?)```", README, re.S)
+    assert tree
+    listed = set(re.findall(r"^  (\w+\.py) ", tree.group(1), re.M))
+    modules = {path.name for path in (ROOT / "src" / "tracebait").glob("*.py")}
+    assert modules - {"__init__.py", "__main__.py"} == listed
+
+
 def test_relative_links_resolve() -> None:
     assert RELATIVE_LINKS
     assert RELATIVE_IMAGES

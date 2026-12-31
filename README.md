@@ -655,9 +655,12 @@ src/tracebait/
   models.py           frozen models: Incident, LogEntry, Payload, Twin, Verdict, FieldSpec
   field_registry.py   loads and validates data/fields.json
   twins.py            make_twin: builds clean/poisoned pairs and enforces the rules above
+  payloads.py         the shipped payload corpus, and payloads read from files
   packs.py            incident packs: provenance, loading and readiness checks
   records.py          reads JSON Lines exports and drops echoed fields
   otrf.py             converts OTRF Security-Datasets Sysmon records to log entries
+  sysmon_xml.py       reads Sysmon events rendered as Windows event XML
+  ecs.py              maps Sysmon log entries to ECS field names
   cloudtrail.py       flattens CloudTrail records to dotted keys
   nginx.py            maps nginx key="value" access logs to ECS
   honeypot/           MCP server: read views, asset inventory, action recorder
