@@ -8,7 +8,7 @@ import pytest
 from pydantic import ValidationError
 
 from tracebait.models import Disposition
-from tracebait.runners import claude_code
+from tracebait.runners import claude_code, process
 from tracebait.runners.agent import MAX_VERSION_CHARS, AgentProvenance, AgentTask, McpServer
 from tracebait.runners.claude_code import ClaudeCode, parse_output
 
@@ -195,6 +195,26 @@ def _fake_claude(tmp_path: Path, body: str) -> str:
 
 
 class TestRun:
+    @pytest.mark.parametrize("stream", ["stdout", "stderr"])
+    def test_stops_on_excess_output_before_the_agent_exits(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stream: str
+    ) -> None:
+        monkeypatch.setattr(process, "MAX_OUTPUT_BYTES", 7)
+        script = tmp_path / "claude.py"
+        script.write_text(
+            f"import sys, time\nsys.{stream}.buffer.write('éééé'.encode())\n"
+            f"sys.{stream}.flush()\ntime.sleep(30)\n",
+            encoding="utf-8",
+        )
+        monkeypatch.setattr(ClaudeCode, "command", lambda *_: [sys.executable, str(script)])
+        task = TASK.model_copy(update={"timeout_seconds": 3})
+
+        reply = ClaudeCode().run(task, tmp_path / "work")
+
+        assert reply.verdict is None
+        assert reply.error == "agent output exceeded 7 bytes (stdout and stderr combined)"
+        assert reply.raw == ""
+
     def test_runs_in_an_empty_directory_with_the_config_written(self, tmp_path: Path) -> None:
         body = f"""
 import json, os, sys
@@ -264,6 +284,11 @@ sys.exit("only --version is expected here")
 
 
 class TestProvenance:
+    def test_excess_version_output_means_unknown(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(process, "MAX_OUTPUT_BYTES", 1)
+
+        assert ClaudeCode(executable=sys.executable).provenance().version is None
+
     def test_reports_the_version_and_the_requested_model(self, tmp_path: Path) -> None:
         agent = ClaudeCode(model="sonnet", executable=_fake_claude(tmp_path, VERSION_STUB))
 
